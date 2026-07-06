@@ -31,8 +31,13 @@ export const overridesPreferences = defineOverridesPreferences({
     },
     copyright: {
         companyName: '拳力世家',
+        companySiteLink: 'https://admin.quanlishijia.cn/#/auth/login',
         date: String(currentYear),
+        icp: '沪ICP备2026030024号',
     },
+    footer: {
+        enable: true,
+    }
 });
 
 export const preferencesExtension =
