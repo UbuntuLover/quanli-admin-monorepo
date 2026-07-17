@@ -56,8 +56,8 @@ export interface VenueCreateRequest {
     capacity?: number | null;
 
     facilities?: string[] | null;
-    photos?: string[] | null;
-    videos?: string[] | null;
+    photos?: number[] | null;
+    videos?: number[] | null;
 
     description?: string | null;
     businessHours?: Record<string, BusinessHourConfig> | null;
@@ -67,8 +67,8 @@ export interface VenueCreateRequest {
     notice?: string | null;
     tags?: string[] | null;
 
-    logo?: string | null;
-    backgroundImage?: string | null;
+    logo?: number | null;
+    backgroundImage?: number | null;
 
     managerId?: number | null;
     status: number; // 1-正常 2-停用

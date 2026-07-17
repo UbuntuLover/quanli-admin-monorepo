@@ -109,8 +109,8 @@
                                 :accept-config="{ image: true, video: false }"
                                 :limit-config="{ imageMaxSizeMb: 10, videoMaxSizeMb: 300 }"
                             />
-                            <div v-if="form.logo" class="mt-2 text-xs text-gray-400 break-all">
-                                当前 URL：{{ form.logo }}
+                            <div v-if="logoFile" class="mt-2 text-xs text-gray-400 break-all">
+                                当前 URL：{{ logoFile.previewUrl || logoFile.url }}
                             </div>
                         </a-form-item>
 
@@ -128,8 +128,8 @@
                                 :accept-config="{ image: true, video: false }"
                                 :limit-config="{ imageMaxSizeMb: 10, videoMaxSizeMb: 300 }"
                             />
-                            <div v-if="form.backgroundImage" class="mt-2 text-xs text-gray-400 break-all">
-                                当前 URL：{{ form.backgroundImage }}
+                            <div v-if="backgroundImageFile" class="mt-2 text-xs text-gray-400 break-all">
+                                当前 URL：{{ backgroundImageFile.previewUrl || backgroundImageFile.url }}
                             </div>
                         </a-form-item>
 
@@ -340,16 +340,16 @@ const form = reactive<VenueCreateRequest>({
     areaSqm: null,
     capacity: null,
     facilities: [],
-    photos: [],
-    videos: [],
+    photos: [] as number[],
+    videos: [] as number[],
     description: '',
     businessHours: createDefaultBusinessHours(),
     businessStatus: 1,
     closedDates: [],
     notice: '',
     tags: [],
-    logo: '',
-    backgroundImage: '',
+    logo: null as number | null,
+    backgroundImage: null as number | null,
     managerId: null,
     status: 1,
 });
@@ -367,7 +367,7 @@ const rules: Record<string, Rule[]> = {
 watch(
     logoFile,
     (val) => {
-        form.logo = val?.previewUrl || val?.url || '';
+        form.logo = val?.fileId;
     },
     { immediate: true },
 );
@@ -375,7 +375,7 @@ watch(
 watch(
     backgroundImageFile,
     (val) => {
-        form.backgroundImage = val?.previewUrl || val?.url || '';
+        form.backgroundImage = val?.fileId;
     },
     { immediate: true },
 );
@@ -383,7 +383,7 @@ watch(
 watch(
     photoFiles,
     (val) => {
-        form.photos = (val || []).map((item) => item.previewUrl || item.url).filter(Boolean);
+        form.photos = (val || []).map((item) => item.fileId).filter(Boolean);
     },
     { immediate: true, deep: true },
 );
@@ -391,7 +391,7 @@ watch(
 watch(
     videoFiles,
     (val) => {
-        form.videos = (val || []).map((item) => item.previewUrl || item.url).filter(Boolean);
+        form.videos = (val || []).map((item) => item.fileId).filter(Boolean);
     },
     { immediate: true, deep: true },
 );
@@ -419,12 +419,12 @@ function normalizePayload(): VenueCreateRequest {
         phone: form.phone?.trim() || null,
         description: form.description?.trim() || null,
         notice: form.notice?.trim() || null,
-        logo: form.logo?.trim() || null,
-        backgroundImage: form.backgroundImage?.trim() || null,
+        logo: form.logo || null,
+        backgroundImage: form.backgroundImage|| null,
         facilities: (form.facilities || []).map((v) => v.trim()).filter(Boolean),
         tags: (form.tags || []).map((v) => v.trim()).filter(Boolean),
-        photos: (form.photos || []).map((v) => v.trim()).filter(Boolean),
-        videos: (form.videos || []).map((v) => v.trim()).filter(Boolean),
+        photos: (form.photos || []).map((v) => v).filter(Boolean),
+        videos: (form.videos || []).map((v) => v).filter(Boolean),
         closedDates: form.closedDates || [],
         businessHours: normalizedBusinessHours,
     };
