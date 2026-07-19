@@ -349,8 +349,8 @@ async function submitSingle() {
         brandId: baseForm.brandId ?? null,
         subtitle: baseForm.subtitle || null,
         description: baseForm.description || null,
-        mainImage: baseForm.mainImage?.url || null,
-        detailImages: baseForm.detailImages.length > 0 ? baseForm.detailImages.map(img => img.url) : null,
+        mainImage: baseForm.mainImage?.fileId || null,
+        detailImages: baseForm.detailImages.length > 0 ? baseForm.detailImages.map(img => img.fileId) : null,
 
         deliveryMode: baseForm.deliveryMode,
         isNew: baseForm.isNew,
@@ -408,8 +408,8 @@ async function submitCombo() {
         brandId: baseForm.brandId ?? null,
         subtitle: baseForm.subtitle || null,
         description: baseForm.description || null,
-        mainImage: baseForm.mainImage?.url || null,
-        detailImages: baseForm.detailImages.length > 0 ? baseForm.detailImages.map(img => img.url) : null,
+        mainImage: baseForm.mainImage?.fileId || null,
+        detailImages: baseForm.detailImages.length > 0 ? baseForm.detailImages.map(img => img.fileId) : null,
 
         deliveryMode: baseForm.deliveryMode,
         isNew: baseForm.isNew,
