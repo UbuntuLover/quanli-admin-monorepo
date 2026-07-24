@@ -101,6 +101,27 @@ export interface AdminScheduleBookingVO {
 }
 
 /**
+ * 生成排班参数
+ * */
+export interface GenerateScheduleDTO {
+    venueId: string;
+    startDate?: string;
+    endDate?: string;
+    workStart?: string;
+    workEnd?: string;
+    restWeekdays?: number[];
+}
+
+/**
+ * 生成排班结果
+ */
+export interface GenerateScheduleResultVO {
+    insertCount: number;
+    startDate: string;
+    endDate: string;
+}
+
+/**
  * 排班相关常量
  */
 export const ScheduleConstants = {
@@ -151,3 +172,17 @@ export function getAdminScheduleDayDetailApi(data: AdminScheduleQueryDTO) {
         data,
     );
 }
+
+/**
+ * 按日期范围生成默认排班
+ *
+ * 后端接口：
+ * POST /api/admin/schedules/generate-range
+ */
+export function generateScheduleRangeApi(data: GenerateScheduleDTO) {
+    return requestClient.post<GenerateScheduleResultVO>(
+        `${ADMIN_SCHEDULE_API_PREFIX}/generate-range`,
+        data,
+    );
+}
+

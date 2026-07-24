@@ -8,7 +8,7 @@ const routes: RouteRecordRaw[] = [
         meta: {
             icon: 'lucide:calendar-days',
             order: 20,
-            title: '课程管理',
+            title: '课程/排班管理',
         },
         children: [
             {

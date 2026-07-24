@@ -35,6 +35,10 @@
                         <a-button @click="handleReset">
                             重置
                         </a-button>
+
+                        <a-button type="primary" :loading="generating" @click="openGenerateModal">
+                            生成排班
+                        </a-button>
                     </a-space>
                 </a-form-item>
             </a-form>
@@ -487,6 +491,52 @@
                 </div>
             </div>
         </a-modal>
+
+        <!-- 生成排班弹窗 -->
+        <a-modal
+            v-model:open="generateModalOpen"
+            title="生成默认排班"
+            :confirm-loading="generating"
+            @ok="handleGenerateConfirm"
+            @cancel="generateModalOpen = false"
+        >
+            <a-form layout="vertical">
+                <a-form-item label="选择生成日期范围">
+                    <a-range-picker
+                        v-model:value="generateDateRange"
+                        value-format="YYYY-MM-DD"
+                        :disabled-date="disabledGenerateDate"
+                        :style="{ width: '100%' }"
+                        :placeholder="['开始日期', '结束日期']"
+                    />
+                </a-form-item>
+                <a-row :gutter="16">
+                    <a-col :span="12">
+                        <a-form-item label="上班时间">
+                            <a-time-picker
+                                v-model:value="generateWorkStart"
+                                format="HH:mm"
+                                :style="{ width: '100%' }"
+                                :placeholder="'09:00'"
+                            />
+                        </a-form-item>
+                    </a-col>
+                    <a-col :span="12">
+                        <a-form-item label="下班时间">
+                            <a-time-picker
+                                v-model:value="generateWorkEnd"
+                                format="HH:mm"
+                                :style="{ width: '100%' }"
+                                :placeholder="'18:00'"
+                            />
+                        </a-form-item>
+                    </a-col>
+                </a-row>
+                <p class="text-sm text-gray-500">
+                    💡 提示：最多选择未来14天，不可选择过去日期；上班/下班时间默认为 09:00 - 18:00
+                </p>
+            </a-form>
+        </a-modal>
     </div>
 </template>
 
@@ -519,7 +569,7 @@ import type {
     CoachDayScheduleVO,
     CoachScheduleRowVO,
 } from '#/api/admin/schedule';
-import {getAdminScheduleDayDetailApi, getAdminScheduleOverviewApi, ScheduleConstants,} from '#/api/admin/schedule';
+import {getAdminScheduleDayDetailApi, getAdminScheduleOverviewApi, generateScheduleRangeApi, ScheduleConstants,} from '#/api/admin/schedule';
 
 import {getVenueOptionsApi} from '#/api/venue/create';
 import { batchGetFilePreviewApi } from '#/api/file';
@@ -554,6 +604,13 @@ interface ScheduleTableRow extends CoachScheduleRowVO {
 const loading = ref(false);
 const detailLoading = ref(false);
 const detailDrawerOpen = ref(false);
+
+// 生成排班相关状态
+const generating = ref(false);
+const generateModalOpen = ref(false);
+const generateDateRange = ref<string[]>([]);
+const generateWorkStart = ref<string>('');
+const generateWorkEnd = ref<string>('');
 
 /** ✅ 修复点：ID 改为 string，和 member.ts 一致 */
 const venueOptions = ref<Array<{ id: string; name: string }>>([]);
@@ -1330,6 +1387,70 @@ async function handleCancelBooking(booking: any) {
             }
         },
     });
+}
+
+// 生成排班相关函数
+
+/**
+ * 日期禁用规则：只能选择今天及以后，最多选择未来14天
+ */
+function disabledGenerateDate(current: dayjs.Dayjs) {
+    const today = dayjs().startOf('day');
+    const maxDate = dayjs().add(14, 'day').endOf('day');
+    return current && (current < today || current > maxDate);
+}
+
+/**
+ * 打开生成排班弹窗
+ */
+function openGenerateModal() {
+    if (!queryForm.venueId) {
+        message.warning('请先选择场馆');
+        return;
+    }
+    generateDateRange.value = [];
+    generateWorkStart.value = '';
+    generateWorkEnd.value = '';
+    generateModalOpen.value = true;
+}
+
+/**
+ * 确认生成排班
+ */
+async function handleGenerateConfirm() {
+    const [startDate, endDate] = generateDateRange.value;
+    if (!startDate || !endDate) {
+        message.warning('请选择日期范围');
+        return;
+    }
+
+    const daysDiff = dayjs(endDate).diff(dayjs(startDate), 'day') + 1;
+    if (daysDiff > 14) {
+        message.warning('日期范围不能超过14天');
+        return;
+    }
+
+    // 默认上班时间 09:00，下班时间 18:00
+    const workStart = generateWorkStart.value || '09:00';
+    const workEnd = generateWorkEnd.value || '18:00';
+
+    generating.value = true;
+    try {
+        const result = await generateScheduleRangeApi({
+            venueId: queryForm.venueId,
+            startDate,
+            endDate,
+            workStart,
+            workEnd,
+        });
+        message.success(`成功生成 ${result.insertCount} 条排班记录`);
+        generateModalOpen.value = false;
+        await handleSearch(); // 刷新页面数据
+    } catch (e: any) {
+        message.error(e?.message || '生成排班失败');
+    } finally {
+        generating.value = false;
+    }
 }
 
 onMounted(async () => {
