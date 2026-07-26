@@ -151,6 +151,89 @@ export interface AdminGrantPackageResponse {
     endDate: string;
 }
 
+/** =========================
+ * 管理后台 - 扣除权益卡次数 DTO
+ * 对齐后端 AdminDeductPackageTimesRequest.kt
+ * ========================= */
+
+export interface AdminDeductPackageTimesRequest {
+    /** 权益卡ID（必填） */
+    packageId: string;
+
+    /** 扣除次数，默认 1 */
+    times?: number;
+
+    /** 操作人ID */
+    operatorId?: string | null;
+
+    /** 操作人名称 */
+    operatorName?: string | null;
+
+    /** 备注 */
+    remark?: string | null;
+
+    /** 是否记录教练工时 */
+    recordWorkHours?: boolean;
+
+    /** 教练ID，recordWorkHours=true 时必填 */
+    coachId?: string | null;
+
+    /** 场馆ID，recordWorkHours=true 时必填 */
+    venueId?: string | null;
+
+    /** 上课日期，yyyy-MM-dd */
+    courseDate?: string | null;
+
+    /** 开始时间，yyyy-MM-dd HH:mm:ss 或 ISO */
+    startTime?: string | null;
+
+    /** 结束时间，yyyy-MM-dd HH:mm:ss 或 ISO */
+    endTime?: string | null;
+
+    /** 课程类型，默认 PRIVATE */
+    courseType?: string | null;
+
+    /** 课程时长，分钟 */
+    durationMinutes?: number | null;
+}
+
+export interface AdminDeductPackageTimesVO {
+    success: boolean;
+    packageId?: string | null;
+    cardType?: string | null;
+    packageName?: string | null;
+
+    /** 扣次前剩余次数 */
+    beforeRemainingTimes: number;
+
+    /** 扣次后剩余次数 */
+    afterRemainingTimes: number;
+
+    /** 实际扣除次数 */
+    deductTimes: number;
+
+    /** 是否记录了教练工时 */
+    workHoursRecorded: boolean;
+
+    /** 工时记录ID */
+    workHoursRecordId?: string | null;
+
+    /** 教练ID */
+    coachId?: string | null;
+
+    /** 记录的时长，分钟 */
+    recordedDurationMinutes?: number | null;
+
+    /** 记录的工时，小时 */
+    recordedWorkHours?: number | null;
+
+    /** 记录的金额，元 */
+    recordedAmount?: number | null;
+
+    handledAt?: string | null;
+    message?: string | null;
+}
+
 const ADMIN_MEMBER_PACKAGES_BASE = '/api/admin/member-packages';
 
 /** =========================
@@ -163,6 +246,12 @@ function toStr(v: unknown): string {
 
 function toNullableStr(v: unknown): null | string {
     return v == null ? null : String(v);
+}
+
+function toNullableNumber(v: unknown): null | number {
+    if (v == null || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
 }
 
 function normalizeListItem(item: any): AdminMemberPackageListDTO {
@@ -202,18 +291,40 @@ function normalizeGrantResponse(res: any): AdminGrantPackageResponse {
     };
 }
 
+function normalizeDeductPackageTimesVO(res: any): AdminDeductPackageTimesVO {
+    return {
+        ...res,
+        packageId: toNullableStr(res?.packageId),
+        workHoursRecordId: toNullableStr(res?.workHoursRecordId),
+        coachId: toNullableStr(res?.coachId),
+        recordedWorkHours: toNullableNumber(res?.recordedWorkHours),
+        recordedAmount: toNullableNumber(res?.recordedAmount),
+    };
+}
+
+function normalizeLocalDateTime(v?: null | string): null | string | undefined {
+    if (v == null || v === '') return v;
+    return v.includes(' ') ? v.replace(' ', 'T') : v;
+}
+
+
 /** =========================
  * API
  * ========================= */
 
-export async function getAdminMemberPackageListApi(params: AdminMemberPackageQueryDTO) {
+export async function getAdminMemberPackageListApi(
+    params: AdminMemberPackageQueryDTO,
+) {
     return requestClient
-        .get<PageResult<AdminMemberPackageListDTO>>(`${ADMIN_MEMBER_PACKAGES_BASE}/list`, {
-            params: {
-                ...params,
-                memberId: params.memberId ? String(params.memberId) : undefined,
+        .get<PageResult<AdminMemberPackageListDTO>>(
+            `${ADMIN_MEMBER_PACKAGES_BASE}/list`,
+            {
+                params: {
+                    ...params,
+                    memberId: params.memberId ? String(params.memberId) : undefined,
+                },
             },
-        })
+        )
         .then((page: any) => {
             const list = page?.list ?? page?.items ?? page?.records ?? [];
             const normalizedList = Array.isArray(list) ? list.map(normalizeListItem) : [];
@@ -228,38 +339,68 @@ export async function getAdminMemberPackageListApi(params: AdminMemberPackageQue
 
 export async function getAdminMemberPackageDetailApi(id: string) {
     return requestClient
-        .get<AdminMemberPackageDetailDTO>(`${ADMIN_MEMBER_PACKAGES_BASE}/${String(id)}`)
+        .get<AdminMemberPackageDetailDTO>(
+            `${ADMIN_MEMBER_PACKAGES_BASE}/${String(id)}`,
+        )
         .then((res: any) => normalizeDetail(res));
 }
 
 export async function getAdminPackagesByMemberIdApi(memberId: string) {
     return requestClient
-        .get<AdminMemberPackageListDTO[]>(`${ADMIN_MEMBER_PACKAGES_BASE}/member/${String(memberId)}`)
+        .get<AdminMemberPackageListDTO[]>(
+            `${ADMIN_MEMBER_PACKAGES_BASE}/member/${String(memberId)}`,
+        )
         .then((list: any[]) => (Array.isArray(list) ? list.map(normalizeListItem) : []));
 }
 
-export function freezeAdminMemberPackageApi(id: string, data: FreezePackageRequest) {
-    return requestClient.post<boolean>(`${ADMIN_MEMBER_PACKAGES_BASE}/${String(id)}/freeze`, data);
+export function freezeAdminMemberPackageApi(
+    id: string,
+    data: FreezePackageRequest,
+) {
+    return requestClient.post<boolean>(
+        `${ADMIN_MEMBER_PACKAGES_BASE}/${String(id)}/freeze`,
+        data,
+    );
 }
 
-export function unfreezeAdminMemberPackageApi(id: string, data?: UnfreezePackageRequest) {
-    return requestClient.post<boolean>(`${ADMIN_MEMBER_PACKAGES_BASE}/${String(id)}/unfreeze`, data ?? {});
+export function unfreezeAdminMemberPackageApi(
+    id: string,
+    data?: UnfreezePackageRequest,
+) {
+    return requestClient.post<boolean>(
+        `${ADMIN_MEMBER_PACKAGES_BASE}/${String(id)}/unfreeze`,
+        data ?? {},
+    );
 }
 
-export function deleteAdminMemberPackageApi(id: string, data?: DeletePackageRequest) {
-    return requestClient.delete<boolean>(`${ADMIN_MEMBER_PACKAGES_BASE}/${String(id)}`, {
-        data: data ?? {},
-    });
+export function deleteAdminMemberPackageApi(
+    id: string,
+    data?: DeletePackageRequest,
+) {
+    return requestClient.delete<boolean>(
+        `${ADMIN_MEMBER_PACKAGES_BASE}/${String(id)}`,
+        {
+            data: data ?? {},
+        },
+    );
 }
 
-export function extendAdminMemberPackageValidityApi(id: string, extendDays: number) {
-    return requestClient.post<boolean>(`${ADMIN_MEMBER_PACKAGES_BASE}/${String(id)}/extend`, null, {
-        params: {extendDays},
-    });
+export function extendAdminMemberPackageValidityApi(
+    id: string,
+    extendDays: number,
+) {
+    return requestClient.post<boolean>(
+        `${ADMIN_MEMBER_PACKAGES_BASE}/${String(id)}/extend`,
+        null,
+        {
+            params: {extendDays},
+        },
+    );
 }
 
 /**
  * 管理后台发放权益卡
+ *
  * POST /api/admin/member-packages/grant
  */
 export function grantAdminMemberPackageApi(data: AdminGrantPackageRequest) {
@@ -271,3 +412,29 @@ export function grantAdminMemberPackageApi(data: AdminGrantPackageRequest) {
         })
         .then((res: any) => normalizeGrantResponse(res));
 }
+
+/**
+ * 管理后台扣除权益卡次数
+ *
+ * POST /api/admin/member-packages/deduct
+ */
+export function deductAdminMemberPackageTimesApi(
+    data: AdminDeductPackageTimesRequest,
+) {
+    return requestClient
+        .post<AdminDeductPackageTimesVO>(`${ADMIN_MEMBER_PACKAGES_BASE}/deduct`, {
+            ...data,
+            packageId: Number(data.packageId),
+            times: data.times ?? 1,
+            operatorId: data.operatorId ? Number(data.operatorId) : undefined,
+            coachId: data.coachId ? Number(data.coachId) : undefined,
+            venueId: data.venueId ? Number(data.venueId) : undefined,
+            operatorName: data.operatorName ?? 'ADMIN',
+            recordWorkHours: data.recordWorkHours ?? false,
+            courseType: data.courseType ?? 'PRIVATE',
+            startTime: normalizeLocalDateTime(data.startTime),
+            endTime: normalizeLocalDateTime(data.endTime),
+        })
+        .then((res: any) => normalizeDeductPackageTimesVO(res));
+}
+
