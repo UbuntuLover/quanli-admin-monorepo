@@ -235,6 +235,10 @@
                                         </a-button>
                                         <template #overlay>
                                             <a-menu>
+                                                <a-menu-item key="reschedule" @click="handleRescheduleBooking(item)">
+                                                    <span>调整预约</span>
+                                                </a-menu-item>
+                                                <a-menu-divider/>
                                                 <a-menu-item key="cancel" @click="handleCancelBooking(item)">
                                                     <span style="color: var(--ant-color-error);">取消预约</span>
                                                 </a-menu-item>
@@ -492,6 +496,140 @@
             </div>
         </a-modal>
 
+        <!-- 调整预约弹窗 -->
+        <a-modal
+            v-model:open="rescheduleModalOpen"
+            title="调整预约"
+            width="680px"
+            :footer="null"
+            destroy-on-close
+        >
+            <div v-if="reschedulingBooking" class="reschedule-modal-content">
+                <a-divider orientation="left" style="margin-top: 0;">
+                    原预约信息
+                </a-divider>
+
+                <a-descriptions bordered :column="1" size="small">
+                    <a-descriptions-item label="会员">
+                        {{ reschedulingBooking.memberName || '-' }}
+                    </a-descriptions-item>
+                    <a-descriptions-item label="预约号">
+                        {{ reschedulingBooking.bookingNo || '-' }}
+                    </a-descriptions-item>
+                    <a-descriptions-item label="原预约时间">
+                        {{ reschedulingBooking.startTime || '-' }} - {{ reschedulingBooking.endTime || '-' }}
+                    </a-descriptions-item>
+                    <a-descriptions-item label="课程/套餐">
+                        {{ reschedulingBooking.packageName || '-' }}
+                    </a-descriptions-item>
+                    <a-descriptions-item label="课程时长">
+                        {{ reschedulingBooking.duration || 0 }} 分钟
+                    </a-descriptions-item>
+                </a-descriptions>
+
+                <a-divider orientation="left">
+                    选择目标教练 / 日期
+                </a-divider>
+
+                <a-form layout="vertical" class="reschedule-target-form">
+                    <a-row :gutter="16">
+                        <a-col :span="12">
+                            <a-form-item label="目标教练">
+                                <a-select
+                                    v-model:value="rescheduleForm.targetCoachId"
+                                    placeholder="请选择目标教练"
+                                    style="width: 100%"
+                                    show-search
+                                    option-filter-prop="label"
+                                    @change="handleRescheduleCoachOrDateChange"
+                                >
+                                    <a-select-option
+                                        v-for="coach in overview?.coaches || []"
+                                        :key="String(coach.coachId)"
+                                        :value="String(coach.coachId)"
+                                        :label="coach.coachName || String(coach.coachId)"
+                                    >
+                                        <div class="reschedule-coach-option">
+                                            <span class="reschedule-coach-name">
+                                                {{ coach.coachName || '-' }}
+                                            </span>
+                                            <span class="reschedule-coach-id">
+                                                ID: {{ coach.coachId }}
+                                            </span>
+                                        </div>
+                                    </a-select-option>
+                                </a-select>
+                            </a-form-item>
+                        </a-col>
+                        <a-col :span="12">
+                            <a-form-item label="目标日期">
+                                <a-date-picker
+                                    v-model:value="rescheduleForm.targetDate"
+                                    value-format="YYYY-MM-DD"
+                                    :disabled-date="disabledRescheduleDate"
+                                    style="width: 100%"
+                                    placeholder="请选择目标日期"
+                                    @change="handleRescheduleCoachOrDateChange"
+                                />
+                            </a-form-item>
+                        </a-col>
+                    </a-row>
+                </a-form>
+
+                <a-divider orientation="left">
+                    选择新的时间
+                </a-divider>
+
+                <div class="reschedule-slot-section">
+                    <div class="reschedule-hint">
+                        <InfoCircleOutlined style="margin-right: 4px;"/>
+                        请从下方可用的时间片中选择新的预约时间（仅展示可用时段）
+                    </div>
+
+                    <a-spin :spinning="rescheduleSlotsLoading" tip="加载时间片中...">
+                        <a-empty
+                            v-if="!rescheduleSlotsLoading && !availableSlotsForReschedule.length"
+                            description="当天暂无可用时间片"
+                            style="padding: 24px 0;"
+                        />
+
+                        <div v-else-if="availableSlotsForReschedule.length" class="reschedule-slot-grid">
+                            <div
+                                v-for="slot in availableSlotsForReschedule"
+                                :key="slot.slot"
+                                class="reschedule-slot-item"
+                                :class="{
+                                    'reschedule-slot-selected': rescheduleForm.newSlot?.slot === slot.slot
+                                }"
+                                @click="selectRescheduleSlot(slot)"
+                            >
+                                <div class="reschedule-slot-time">
+                                    {{ slot.slot }}
+                                </div>
+                                <a-tag color="green" size="small">
+                                    可用
+                                </a-tag>
+                            </div>
+                        </div>
+                    </a-spin>
+                </div>
+
+                <div class="reschedule-actions">
+                    <a-button @click="closeRescheduleModal">
+                        取消
+                    </a-button>
+                    <a-button
+                        type="primary"
+                        :loading="rescheduleSubmitLoading"
+                        :disabled="!rescheduleForm.newSlot"
+                        @click="submitRescheduleBooking"
+                    >
+                        确认调整
+                    </a-button>
+                </div>
+            </div>
+        </a-modal>
+
         <!-- 生成排班弹窗 -->
         <a-modal
             v-model:open="generateModalOpen"
@@ -550,9 +688,11 @@ import {
     Descriptions as ADescriptions,
     Divider as ADivider,
     Drawer as ADrawer,
+    Dropdown as ADropdown,
     Empty as AEmpty,
     Form as AForm,
     List as AList,
+    Menu as AMenu,
     message,
     Modal as AModal,
     Select as ASelect,
@@ -581,7 +721,7 @@ import {
 
 import { getAdminPackagesByMemberIdApi, type AdminMemberPackageListDTO } from '#/api/member-packages/member-packages';
 
-import { createAdminBookingApi, cancelAdminBookingApi, type AdminCreateBookingDTO } from '#/api/booking/bookings';
+import { createAdminBookingApi, cancelAdminBookingApi, updateAdminBookingApi, type AdminCreateBookingDTO, type AdminUpdateBookingDTO } from '#/api/booking/bookings';
 
 import {normalizePageResult} from "#/api/_shared/page";
 
@@ -626,6 +766,20 @@ const selectedSlot = ref<AdminScheduleSlotVO | null>(null);
 
 // 预约创建弹窗
 const bookingModalOpen = ref(false);
+
+// 调整预约弹窗
+const rescheduleModalOpen = ref(false);
+const rescheduleSubmitLoading = ref(false);
+const rescheduleSlotsLoading = ref(false);
+const reschedulingBooking = ref<any>(null);
+const rescheduleForm = reactive({
+    targetCoachId: undefined as string | undefined,
+    targetDate: undefined as string | undefined,
+    newSlot: undefined as AdminScheduleSlotVO | undefined,
+    newStartTime: undefined as string | undefined,
+});
+const availableSlotsForReschedule = ref<AdminScheduleSlotVO[]>([]);
+
 // 预约选项接口（扁平化的可选项，用于选中项查找、提交时的解析）
 interface BookingPackageOption {
     /** 前端唯一 key。独立卡=packageId；组合卡子卡=parentPackageId_packageId */
@@ -1389,6 +1543,197 @@ async function handleCancelBooking(booking: any) {
     });
 }
 
+/**
+ * 调整预约：异步加载目标教练 + 日期下的可用时间片
+ * 通过 getAdminScheduleDayDetailApi 获取当天详情，只过滤出状态为「可用」的 slot
+ */
+async function loadAvailableSlotsForReschedule(targetCoachId: string, targetDate: string) {
+    if (!targetCoachId || !targetDate) {
+        availableSlotsForReschedule.value = [];
+        return;
+    }
+
+    rescheduleSlotsLoading.value = true;
+    try {
+        const result = await getAdminScheduleDayDetailApi({
+            venueId: queryForm.venueId,
+            coachId: targetCoachId,
+            startDate: targetDate,
+            includeSlots: true,
+        });
+
+        const detailCoach = result.coaches?.[0];
+        const detailDay = detailCoach?.days?.[0];
+        const slots = (detailDay?.slots || []) as AdminScheduleSlotVO[];
+        availableSlotsForReschedule.value = slots.filter(
+            (slot) => slot.status === ScheduleConstants.SLOT_STATUS_AVAILABLE,
+        );
+    } catch (e) {
+        console.error('[load-reschedule-slots] error:', e);
+        message.error('加载目标时间片失败');
+        availableSlotsForReschedule.value = [];
+    } finally {
+        rescheduleSlotsLoading.value = false;
+    }
+}
+
+/**
+ * 调整预约日期禁用规则：只能选择今天及以后
+ */
+function disabledRescheduleDate(current: dayjs.Dayjs) {
+    const today = dayjs().startOf('day');
+    return current && current < today;
+}
+
+/**
+ * 点击「调整预约」按钮，打开调整弹窗
+ * 初始化：目标教练 = 当前教练，目标日期 = 当前日期；并拉取对应时间片
+ */
+async function handleRescheduleBooking(booking: any) {
+    const bookingId = booking?.bookingId ?? booking?.id ?? booking?.bookingNo;
+    if (!bookingId) {
+        message.warning('无法识别该预约，无法调整');
+        return;
+    }
+
+    const initialCoachId = selectedCoach.value?.coachId
+        ?? String(booking?.coachId ?? '');
+    const initialDate = selectedDay.value?.date ?? booking?.bookingDate;
+    if (!initialCoachId || !initialDate) {
+        message.warning('缺少教练或日期信息，无法调整');
+        return;
+    }
+
+    reschedulingBooking.value = booking;
+    rescheduleForm.targetCoachId = String(initialCoachId);
+    rescheduleForm.targetDate = String(initialDate);
+    rescheduleForm.newSlot = undefined;
+    rescheduleForm.newStartTime = undefined;
+    rescheduleSubmitLoading.value = false;
+    rescheduleModalOpen.value = true;
+
+    // 初始拉取当天可用时间片
+    await loadAvailableSlotsForReschedule(
+        rescheduleForm.targetCoachId,
+        rescheduleForm.targetDate,
+    );
+}
+
+/**
+ * 切换目标教练 / 目标日期时：清空已选时间片并重新加载可用 slots
+ */
+async function handleRescheduleCoachOrDateChange() {
+    rescheduleForm.newSlot = undefined;
+    rescheduleForm.newStartTime = undefined;
+    if (rescheduleForm.targetCoachId && rescheduleForm.targetDate) {
+        await loadAvailableSlotsForReschedule(
+            rescheduleForm.targetCoachId,
+            rescheduleForm.targetDate,
+        );
+    } else {
+        availableSlotsForReschedule.value = [];
+    }
+}
+
+/**
+ * 选择调整后的新时间片
+ */
+function selectRescheduleSlot(slot: AdminScheduleSlotVO) {
+    if (slot.status !== ScheduleConstants.SLOT_STATUS_AVAILABLE) {
+        message.warning('该时间片不可用，请选择其他时段');
+        return;
+    }
+    rescheduleForm.newSlot = slot;
+    rescheduleForm.newStartTime = slot.startTime;
+}
+
+/**
+ * 关闭调整预约弹窗，重置状态
+ */
+function closeRescheduleModal() {
+    rescheduleModalOpen.value = false;
+    reschedulingBooking.value = null;
+    rescheduleForm.targetCoachId = undefined;
+    rescheduleForm.targetDate = undefined;
+    rescheduleForm.newSlot = undefined;
+    rescheduleForm.newStartTime = undefined;
+    rescheduleSubmitLoading.value = false;
+    rescheduleSlotsLoading.value = false;
+    availableSlotsForReschedule.value = [];
+}
+
+/**
+ * 提交调整预约
+ * 调用 updateAdminBookingApi，修改预约的教练 / 日期 / 时间
+ */
+async function submitRescheduleBooking() {
+    if (!reschedulingBooking.value) {
+        message.warning('缺少原预约信息');
+        return;
+    }
+    if (!rescheduleForm.targetCoachId) {
+        message.warning('请选择目标教练');
+        return;
+    }
+    if (!rescheduleForm.targetDate) {
+        message.warning('请选择目标日期');
+        return;
+    }
+    if (!rescheduleForm.newSlot || !rescheduleForm.newStartTime) {
+        message.warning('请选择新的预约时间');
+        return;
+    }
+
+    const bookingId = reschedulingBooking.value?.bookingId
+        ?? reschedulingBooking.value?.id
+        ?? reschedulingBooking.value?.bookingNo;
+
+    if (!bookingId) {
+        message.warning('无法识别原预约ID');
+        return;
+    }
+
+    // 课程时长（分钟）：优先原预约的 duration / courseDuration，兜底 60
+    const durationMinutes: number =
+        (typeof reschedulingBooking.value.duration === 'number' && reschedulingBooking.value.duration > 0)
+            ? reschedulingBooking.value.duration
+            : (typeof reschedulingBooking.value.courseDuration === 'number' && reschedulingBooking.value.courseDuration > 0)
+                ? reschedulingBooking.value.courseDuration
+                : (typeof selectedCourseDuration.value === 'number' && selectedCourseDuration.value > 0)
+                    ? selectedCourseDuration.value
+                    : 60;
+
+    const payload: AdminUpdateBookingDTO = {
+        bookingId: String(bookingId),
+        targetVenueId: queryForm.venueId,
+        targetCoachId: rescheduleForm.targetCoachId,
+        targetDate: rescheduleForm.targetDate,
+        targetStartTime: rescheduleForm.newStartTime,
+        durationMinutes,
+        reason: '管理员调整预约',
+        operatorName: 'ADMIN',
+    };
+
+    rescheduleSubmitLoading.value = true;
+    try {
+        console.log('[reschedule-submit] payload:', payload);
+        await updateAdminBookingApi(payload);
+
+        message.success('预约调整成功');
+        closeRescheduleModal();
+
+        // 刷新当前教练 + 当天的排课数据（如果仍在抽屉查看同天）
+        if (selectedCoach.value && selectedDay.value) {
+            await handleOpenDayDetail(selectedCoach.value, selectedDay.value);
+        }
+    } catch (e) {
+        console.error('[reschedule-booking] error:', e);
+        message.error('调整预约失败');
+    } finally {
+        rescheduleSubmitLoading.value = false;
+    }
+}
+
 // 生成排班相关函数
 
 /**
@@ -1839,6 +2184,106 @@ onMounted(async () => {
     .slot-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+}
+
+/* ============ 调整预约弹窗 ============ */
+.reschedule-modal-content {
+    color: var(--sv-text);
+}
+
+.reschedule-slot-section {
+    margin-bottom: 8px;
+}
+
+.reschedule-hint {
+    margin-bottom: 16px;
+    padding: 10px 12px;
+    font-size: 13px;
+    color: var(--sv-text-secondary);
+    background: var(--sv-bg-soft);
+    border-radius: 6px;
+    border: 1px solid var(--sv-border);
+}
+
+.reschedule-slot-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    max-height: 320px;
+    overflow-y: auto;
+    padding: 4px;
+}
+
+.reschedule-slot-item {
+    padding: 12px 10px;
+    text-align: center;
+    background: var(--sv-bg-card);
+    border: 1.5px solid var(--sv-border);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.reschedule-slot-item:hover {
+    border-color: var(--sv-ok-border);
+    background: var(--sv-ok-bg);
+    transform: translateY(-1px);
+    box-shadow: 0 2px 8px rgba(82, 196, 26, 0.12);
+}
+
+.reschedule-slot-selected {
+    border-color: #1677ff !important;
+    background: color-mix(in srgb, #1677ff 12%, var(--sv-bg-card)) !important;
+    box-shadow: 0 0 0 2px rgba(22, 119, 255, 0.18);
+}
+
+.reschedule-slot-selected .reschedule-slot-time {
+    color: #1677ff;
+    font-weight: 700;
+}
+
+.reschedule-slot-time {
+    margin-bottom: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--sv-text);
+}
+
+.reschedule-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--sv-border);
+}
+
+@media (max-width: 768px) {
+    .reschedule-slot-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* 调整预约 - 目标教练/日期表单 */
+.reschedule-target-form {
+    margin-bottom: 8px;
+}
+
+.reschedule-coach-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.reschedule-coach-name {
+    font-weight: 500;
+    color: var(--sv-text);
+}
+
+.reschedule-coach-id {
+    font-size: 12px;
+    color: var(--sv-text-secondary);
 }
 
 /* 预约弹窗 */

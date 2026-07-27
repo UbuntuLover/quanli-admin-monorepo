@@ -110,27 +110,72 @@ interface VenueInfo {
 
 /** 详情VO（前端标准化后） */
 export interface BookingDetailVO {
-    id: string;
+    /** 推荐统一使用 bookingId */
+    bookingId: string;
+
+    /** 兼容后端 id */
+    id?: string;
+
     bookingNo?: string;
 
-    member: MemberInfo;
-    packageInfo: PackageInfo;
-    coach: CoachInfo;
-    venue: VenueInfo;
+    memberId?: string;
+    memberName?: string | null;
+    memberPhone?: string | null;
+
+    venueId?: string;
+    venueName?: string | null;
+
+    coachId?: string;
+    coachName?: string | null;
+
+    packageId?: string | null;
+    packageName?: string | null;
 
     bookingDate?: string | null;
     startTime?: string | null;
     endTime?: string | null;
+
+    /** 后端详情叫 duration，列表里可能叫 courseDuration */
     duration?: number | null;
+    courseDuration?: number | null;
+
     status?: BookingStatus | number;
+    statusText?: string | null;
 
     cancelReason?: string | null;
     checkinTime?: string | null;
     checkoutTime?: string | null;
     remark?: string | null;
     createdAt?: string | null;
+    updatedAt?: string | null;
 
+    member: {
+        id?: string | null;
+        name?: string | null;
+        phone?: string | null;
+        avatar?: string | null;
+    };
+
+    packageInfo: {
+        id?: string | null;
+        name?: string | null;
+        type?: string | null;
+    };
+
+    coach: {
+        id?: string | null;
+        name?: string | null;
+        avatar?: string | null;
+    };
+
+    venue: {
+        id?: string | null;
+        name?: string | null;
+        address?: string | null;
+        phone?: string | null;
+    };
 }
+
 
 /** 管理员创建预约 */
 export interface AdminCreateBookingDTO {
@@ -165,6 +210,32 @@ export interface AdminRescheduleBookingDTO {
     operatorName?: string | null;
 }
 
+/** 管理员修改预约，新版接口：/update-booking */
+export interface AdminUpdateBookingDTO {
+    /** 预约ID */
+    bookingId?: string | null;
+    /** 目标场馆ID */
+    targetVenueId?: string | null;
+    /** 目标教练ID */
+    targetCoachId?: string | null;
+    /** 目标日期，yyyy-MM-dd */
+    targetDate?: string | null;
+    /**
+     * 目标开始时间
+     * 建议传 HH:mm，例如 09:00
+     * 后端 DTO 如果是 LocalTime，传 HH:mm 或 HH:mm:ss 均可，一般推荐 HH:mm
+     */
+    targetStartTime?: string | null;
+    /** 课程时长，分钟 */
+    durationMinutes?: number | null;
+    /** 调整原因 */
+    reason?: string | null;
+    /** 操作人ID */
+    operatorId?: string | null;
+    /** 操作人名称 */
+    operatorName?: string | null;
+}
+
 /** 管理员取消预约 */
 export interface AdminCancelBookingDTO {
     bookingId?: string | null;
@@ -196,18 +267,36 @@ function normalizeBookingDetail(raw: any): BookingDetailVO {
     const venue = raw?.venue ?? {};
     const packageInfo = raw?.packageInfo ?? {};
 
+    const bookingId = String(raw?.bookingId ?? raw?.id ?? '');
+
     return {
-        bookingId: String(raw?.bookingId ?? raw?.id ?? ''),
+        id: bookingId,
+        bookingId,
         bookingNo: raw?.bookingNo ?? undefined,
 
-        memberId: raw?.memberId != null ? String(raw.memberId) : member?.id != null ? String(member.id) : undefined,
+        memberId:
+            raw?.memberId != null
+                ? String(raw.memberId)
+                : member?.id != null
+                    ? String(member.id)
+                    : undefined,
         memberName: raw?.memberName ?? member?.name ?? null,
         memberPhone: raw?.memberPhone ?? member?.phone ?? null,
 
-        venueId: raw?.venueId != null ? String(raw.venueId) : venue?.id != null ? String(venue.id) : undefined,
+        venueId:
+            raw?.venueId != null
+                ? String(raw.venueId)
+                : venue?.id != null
+                    ? String(venue.id)
+                    : undefined,
         venueName: raw?.venueName ?? venue?.name ?? null,
 
-        coachId: raw?.coachId != null ? String(raw.coachId) : coach?.id != null ? String(coach.id) : undefined,
+        coachId:
+            raw?.coachId != null
+                ? String(raw.coachId)
+                : coach?.id != null
+                    ? String(coach.id)
+                    : undefined,
         coachName: raw?.coachName ?? coach?.name ?? null,
 
         packageId:
@@ -221,37 +310,69 @@ function normalizeBookingDetail(raw: any): BookingDetailVO {
         bookingDate: raw?.bookingDate ?? null,
         startTime: raw?.startTime ?? null,
         endTime: raw?.endTime ?? null,
+
+        duration: raw?.duration ?? raw?.courseDuration ?? null,
         courseDuration: raw?.courseDuration ?? raw?.duration ?? null,
+
         status: raw?.status,
         statusText: raw?.statusText ?? null,
 
         cancelReason: raw?.cancelReason ?? null,
-        checkinTime: raw?.checkinTime ?? null,
-        checkoutTime: raw?.checkoutTime ?? null,
+        checkinTime: raw?.checkinTime ?? raw?.checkInTime ?? null,
+        checkoutTime: raw?.checkoutTime ?? raw?.checkOutTime ?? null,
         remark: raw?.remark ?? null,
 
         createdAt: raw?.createdAt ?? null,
         updatedAt: raw?.updatedAt ?? null,
 
         member: {
-            id: member?.id != null ? String(member.id) : null,
-            name: member?.name ?? null,
-            phone: member?.phone ?? null,
+            id:
+                member?.id != null
+                    ? String(member.id)
+                    : raw?.memberId != null
+                        ? String(raw.memberId)
+                        : null,
+            name: member?.name ?? raw?.memberName ?? null,
+            phone: member?.phone ?? raw?.memberPhone ?? null,
+            avatar: member?.avatar ?? null,
         },
+
         coach: {
-            id: coach?.id != null ? String(coach.id) : null,
-            name: coach?.name ?? null,
+            id:
+                coach?.id != null
+                    ? String(coach.id)
+                    : raw?.coachId != null
+                        ? String(raw.coachId)
+                        : null,
+            name: coach?.name ?? raw?.coachName ?? null,
+            avatar: coach?.avatar ?? null,
         },
+
         venue: {
-            id: venue?.id != null ? String(venue.id) : null,
-            name: venue?.name ?? null,
+            id:
+                venue?.id != null
+                    ? String(venue.id)
+                    : raw?.venueId != null
+                        ? String(raw.venueId)
+                        : null,
+            name: venue?.name ?? raw?.venueName ?? null,
+            address: venue?.address ?? null,
+            phone: venue?.phone ?? null,
         },
+
         packageInfo: {
-            id: packageInfo?.id != null ? String(packageInfo.id) : null,
-            name: packageInfo?.name ?? null,
+            id:
+                packageInfo?.id != null
+                    ? String(packageInfo.id)
+                    : raw?.packageId != null
+                        ? String(raw.packageId)
+                        : null,
+            name: packageInfo?.name ?? raw?.packageName ?? null,
+            type: packageInfo?.type ?? null,
         },
     };
 }
+
 
 /** 通用：后端列表项 -> 前端列表项结构 */
 function normalizeBookingListItem(raw: any): AdminBookingListItemVO {
@@ -370,3 +491,25 @@ export async function adminHandleNoShowApi(data: NoShowHandleDTO): Promise<NoSho
 export async function adminGetNoShowStatisticsApi() {
     return await requestClient.get<NoShowStatisticsVO>(`${ADMIN_BOOKINGS_BASE}/getNoShowStatistics`);
 }
+
+/** 管理员修改预约，新版接口 */
+export async function updateAdminBookingApi(
+    data: AdminUpdateBookingDTO,
+): Promise<BookingDetailVO> {
+    const payload = {
+        ...data,
+        bookingId: data.bookingId ? Number(data.bookingId) : undefined,
+        targetVenueId: data.targetVenueId ? Number(data.targetVenueId) : undefined,
+        targetCoachId: data.targetCoachId ? Number(data.targetCoachId) : undefined,
+        operatorId: data.operatorId ? Number(data.operatorId) : undefined,
+        operatorName: data.operatorName ?? 'ADMIN',
+    };
+
+    const res = await requestClient.post<any>(
+        `${ADMIN_BOOKINGS_BASE}/update-booking`,
+        payload,
+    );
+
+    return normalizeBookingDetail(res);
+}
+
