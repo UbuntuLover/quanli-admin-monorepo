@@ -100,15 +100,44 @@
                     </template>
 
                     <template v-else-if="isDayColumn(column.dataIndex)">
-                        <ScheduleDayCell
-                            :day="getDayByColumn(record, column.dataIndex)"
-                            @click="
-                handleOpenDayDetail(
-                  record,
-                  getDayByColumn(record, column.dataIndex),
-                )
-              "
-                        />
+                        <a-dropdown
+                            :trigger="['contextmenu']"
+                            placement="rightTop"
+                            @click="e => e.preventDefault()"
+                        >
+                            <div class="day-cell-wrapper">
+                                <ScheduleDayCell
+                                    :day="getDayByColumn(record, column.dataIndex)"
+                                    @click="
+                    handleOpenDayDetail(
+                      record,
+                      getDayByColumn(record, column.dataIndex),
+                    )
+                  "
+                                />
+                            </div>
+                            <template #overlay>
+                                <a-menu @click="({ key }) => handleDayCellContextMenuClick(String(key), record, getDayByColumn(record, column.dataIndex))">
+                                    <a-menu-item key="ADJUST_WORK_TIME">
+                                        调整工作时间
+                                    </a-menu-item>
+                                    <a-menu-divider />
+                                    <a-menu-item key="SET_REST_DAY">
+                                        设置当天为休息
+                                    </a-menu-item>
+                                    <a-menu-item key="CANCEL_REST_DAY">
+                                        取消当天休息
+                                    </a-menu-item>
+                                    <a-menu-divider />
+                                    <a-menu-item key="BLOCK_DAY" danger>
+                                        阻塞当日（内部培训等）
+                                    </a-menu-item>
+                                    <a-menu-item key="UNBLOCK_DAY">
+                                        取消阻塞
+                                    </a-menu-item>
+                                </a-menu>
+                            </template>
+                        </a-dropdown>
                     </template>
                 </template>
             </a-table>
@@ -630,6 +659,162 @@
             </div>
         </a-modal>
 
+        <!-- 调整工作时间弹窗 -->
+        <a-modal
+            v-model:open="adjustWorkTimeModalOpen"
+            title="调整工作时间"
+            :footer="null"
+            destroy-on-close
+            width="720px"
+        >
+            <div v-if="adjustWorkTimeContext" class="worktime-modal-content">
+                <a-descriptions bordered :column="1" size="small">
+                    <a-descriptions-item label="教练">
+                        {{ adjustWorkTimeContext.coachName || '-' }}
+                    </a-descriptions-item>
+                    <a-descriptions-item label="当前生效日期">
+                        {{ adjustWorkTimeContext.date }}
+                    </a-descriptions-item>
+                    <a-descriptions-item label="当前工作时间">
+                        {{ formatWorkTime(adjustWorkTimeContext.day) || '-' }}
+                    </a-descriptions-item>
+                </a-descriptions>
+
+                <a-divider orientation="left" style="margin-top: 16px;">
+                    选择调整的日期范围
+                </a-divider>
+
+                <div class="worktime-form">
+                    <div class="worktime-form-row worktime-form-row--full">
+                        <div class="worktime-form-label">
+                            调整的日期范围
+                            <span class="worktime-form-required">*</span>
+                        </div>
+                        <a-range-picker
+                            v-model:value="adjustWorkTimeForm.dateRange"
+                            value-format="YYYY-MM-DD"
+                            :disabled-date="disabledRescheduleDate"
+                            style="width: 100%;"
+                            :placeholder="['开始日期', '结束日期']"
+                        />
+                    </div>
+
+                    <a-divider orientation="left">
+                        设置新的工作时间
+                    </a-divider>
+
+                    <div class="worktime-form-grid2">
+                        <div class="worktime-form-row">
+                            <div class="worktime-form-label">
+                                上班时间
+                                <span class="worktime-form-required">*</span>
+                            </div>
+                            <a-time-picker
+                                v-model:value="adjustWorkTimeForm.workStart"
+                                format="HH:mm"
+                                style="width: 100%;"
+                                placeholder="请选择上班时间"
+                            />
+                        </div>
+                        <div class="worktime-form-row">
+                            <div class="worktime-form-label">
+                                下班时间
+                                <span class="worktime-form-required">*</span>
+                            </div>
+                            <a-time-picker
+                                v-model:value="adjustWorkTimeForm.workEnd"
+                                format="HH:mm"
+                                style="width: 100%;"
+                                placeholder="请选择下班时间"
+                            />
+                        </div>
+                    </div>
+
+                    <a-divider orientation="left">
+                        预约冲突处理策略
+                    </a-divider>
+
+                    <a-radio-group
+                        v-model:value="adjustWorkTimeForm.conflictStrategy"
+                        class="worktime-strategy-group"
+                    >
+                        <a-radio value="REJECT">
+                            <b>拒绝处理（推荐）</b>
+                            <div class="worktime-strategy-desc">
+                                如所选范围内存在与新工作时间冲突的已有预约，则整体不执行，避免误操作。
+                            </div>
+                        </a-radio>
+                        <a-radio value="CANCEL_AFFECTED">
+                            <b>取消受影响预约</b>
+                            <div class="worktime-strategy-desc">
+                                直接取消所有时间落在新工作时间之外 / 被截断的预约，请谨慎操作。
+                            </div>
+                        </a-radio>
+                    </a-radio-group>
+                </div>
+
+                <a-divider orientation="left" style="margin-top: 16px;">
+                    受影响的预约
+                    <a-button
+                        size="small"
+                        type="link"
+                        style="margin-left: 8px;"
+                        :loading="adjustWorkTimeChecking"
+                        @click="refreshAffectedBookings"
+                    >
+                        {{ adjustWorkTimeChecking ? '检查中...' : '重新检查' }}
+                    </a-button>
+                </a-divider>
+
+                <a-empty
+                    v-if="!adjustWorkTimeChecking && adjustWorkTimeAffected.length === 0"
+                    description="暂无受影响的预约，可放心调整"
+                    style="padding: 16px 0;"
+                />
+
+                <div v-else class="worktime-affected-wrap">
+                    <div
+                        v-if="adjustWorkTimeAffected.length > 0"
+                        class="worktime-affected-summary"
+                        :class="{
+                            'worktime-affected-summary--danger': adjustWorkTimeAffected.length > 0
+                        }"
+                    >
+                        <ExclamationCircleOutlined style="margin-right: 6px;"/>
+                        共检测到 <b>{{ adjustWorkTimeAffected.length }}</b> 条预约会因工作时间调整而受影响：
+                    </div>
+
+                    <a-spin :spinning="adjustWorkTimeChecking" tip="检查预约冲突中...">
+                        <a-table
+                            size="small"
+                            :pagination="{ pageSize: 5, size: 'small' }"
+                            :dataSource="adjustWorkTimeAffected"
+                            :rowKey="(r: any) => String(r.rowKey)"
+                            :columns="adjustWorkTimeAffectedColumns"
+                        />
+                    </a-spin>
+                </div>
+
+                <div class="worktime-actions">
+                    <a-button @click="closeAdjustWorkTimeModal">
+                        取消
+                    </a-button>
+                    <a-button
+                        type="primary"
+                        :loading="adjustWorkTimeSubmitting"
+                        :disabled="
+                            !adjustWorkTimeForm.dateRange?.length
+                            || !adjustWorkTimeForm.workStart
+                            || !adjustWorkTimeForm.workEnd
+                        "
+                        @click="submitAdjustWorkTime"
+                    >
+                        确认调整
+                    </a-button>
+                </div>
+            </div>
+        </a-modal>
+
         <!-- 生成排班弹窗 -->
         <a-modal
             v-model:open="generateModalOpen"
@@ -695,6 +880,7 @@ import {
     Menu as AMenu,
     message,
     Modal as AModal,
+    Radio as ARadio,
     Select as ASelect,
     Space as ASpace,
     Spin as ASpin,
@@ -702,6 +888,7 @@ import {
     Steps as ASteps,
     Table as ATable,
     Tag as ATag,
+    TimePicker as ATimePicker,
 } from 'ant-design-vue';
 import type {
     AdminScheduleOverviewVO,
@@ -709,7 +896,20 @@ import type {
     CoachDayScheduleVO,
     CoachScheduleRowVO,
 } from '#/api/admin/schedule';
-import {getAdminScheduleDayDetailApi, getAdminScheduleOverviewApi, generateScheduleRangeApi, ScheduleConstants,} from '#/api/admin/schedule';
+import {
+    getAdminScheduleDayDetailApi,
+    getAdminScheduleOverviewApi,
+    generateScheduleRangeApi,
+    updateCoachScheduleWorkTimeApi,
+    updateCoachScheduleRestDayApi,
+    blockCoachScheduleSlotsApi,
+    unblockCoachScheduleSlotsApi,
+    ScheduleConstants,
+    type UpdateCoachScheduleWorkTimeDTO,
+    type UpdateCoachScheduleRestDayDTO,
+    type BlockCoachScheduleSlotsDTO,
+    type UnblockCoachScheduleSlotsDTO,
+} from '#/api/admin/schedule';
 
 import {getVenueOptionsApi} from '#/api/venue/create';
 import { batchGetFilePreviewApi } from '#/api/file';
@@ -725,16 +925,21 @@ import { createAdminBookingApi, cancelAdminBookingApi, updateAdminBookingApi, ty
 
 import {normalizePageResult} from "#/api/_shared/page";
 
-import {InfoCircleOutlined, MoreOutlined, SearchOutlined} from '@ant-design/icons-vue';
+import {ExclamationCircleOutlined, InfoCircleOutlined, MoreOutlined, SearchOutlined} from '@ant-design/icons-vue';
 
-import dayjs from 'dayjs';
-import {computed, defineComponent, h, onMounted, reactive, ref} from 'vue';
+import {computed, defineComponent, h, onBeforeUnmount, onMounted, reactive, ref} from 'vue';
+import dayjs, { type Dayjs } from 'dayjs';
+import customParseFormat from 'dayjs/plugin/customParseFormat';
 
+dayjs.extend(customParseFormat);
 const AFormItem = AForm.Item;
 const ARangePicker = ADatePicker.RangePicker;
 const ADescriptionsItem = ADescriptions.Item;
 const AListItem = AList.Item;
 const AListItemMeta = AList.Item.Meta;
+const AMenuItem = AMenu.Item;
+const AMenuDivider = AMenu.Divider;
+const ARadioGroup = ARadio.Group;
 const ASelectOption = ASelect.Option;
 
 interface ScheduleTableRow extends CoachScheduleRowVO {
@@ -749,8 +954,87 @@ const detailDrawerOpen = ref(false);
 const generating = ref(false);
 const generateModalOpen = ref(false);
 const generateDateRange = ref<string[]>([]);
-const generateWorkStart = ref<string>('');
-const generateWorkEnd = ref<string>('');
+const generateWorkStart = ref<Dayjs | null>(dayjs('09:00', 'HH:mm'));
+const generateWorkEnd = ref<Dayjs | null>(dayjs('18:00', 'HH:mm'));
+
+// 排班单元格右键菜单 - 调整工作时间弹窗
+interface AdjustWorkTimeContext {
+    coachId: string;
+    coachName?: string;
+    date: string;
+    day?: CoachDayScheduleVO;
+}
+type AdjustWorkTimeConflictStrategy = 'REJECT_IF_HAS_BOOKING' | 'CANCEL_AFFECTED_BOOKINGS';
+
+const adjustWorkTimeModalOpen = ref(false);
+const adjustWorkTimeSubmitting = ref(false);
+const adjustWorkTimeChecking = ref(false);
+const adjustWorkTimeContext = ref<AdjustWorkTimeContext | null>(null);
+const adjustWorkTimeForm = reactive({
+    dateRange: [] as string[],
+    workStart: null as Dayjs | null,
+    workEnd: null as Dayjs | null,
+    conflictStrategy: 'REJECT' as AdjustWorkTimeConflictStrategy,
+});
+
+function toDayjsTime(value?: string | null): Dayjs | null {
+    if (!value) return null;
+    const text = value.slice(0, 5);
+    const parsed = dayjs(text, 'HH:mm');
+    return parsed.isValid() ? parsed : null;
+}
+
+interface AffectedBookingRow {
+    rowKey: string;
+    date: string;
+    bookingId?: string | number;
+    bookingNo?: string;
+    memberName?: string;
+    memberId?: string;
+    packageName?: string;
+    startTime?: string;
+    endTime?: string;
+    duration?: number;
+    reason?: string;
+}
+
+const adjustWorkTimeAffected = ref<AffectedBookingRow[]>([]);
+const adjustWorkTimeAffectedColumns = [
+    { title: '日期', dataIndex: 'date', width: 108 },
+    { title: '预约号', dataIndex: 'bookingNo', width: 140, ellipsis: true },
+    { title: '会员', dataIndex: 'memberName', width: 100 },
+    { title: '课程套餐', dataIndex: 'packageName', width: 160, ellipsis: true },
+    {
+        title: '原预约时间',
+        width: 160,
+        customRender: ({ record }: { record: AffectedBookingRow }) =>
+            record.startTime && record.endTime ? `${record.startTime} ~ ${record.endTime}` : '-',
+    },
+    { title: '影响原因', dataIndex: 'reason', width: 180, ellipsis: true },
+];
+
+/**
+ * 构造右键菜单项（配置化 items，避免 slot default outside render 警告）
+ */
+function getDayCellMenuItems(coach: CoachScheduleRowVO, day?: CoachDayScheduleVO) {
+    return {
+        onClick: ({ key }: { key: string }) => {
+            if (coach && day) handleDayCellContextMenuClick(String(key), coach, day);
+        },
+        items: [
+            { key: 'ADJUST_WORK_TIME', label: '调整工作时间' },
+            { type: 'divider' as const },
+            { key: 'SET_REST_DAY', label: '设置当天为休息' },
+            { key: 'CANCEL_REST_DAY', label: '取消当天休息' },
+            { type: 'divider' as const },
+            {
+                key: 'BLOCK_DAY',
+                label: h('span', { style: { color: 'var(--sv-danger, #ef4444)' } }, '阻塞当日（内部培训等）'),
+            },
+            { key: 'UNBLOCK_DAY', label: '取消阻塞' },
+        ],
+    };
+}
 
 /** ✅ 修复点：ID 改为 string，和 member.ts 一致 */
 const venueOptions = ref<Array<{ id: string; name: string }>>([]);
@@ -1754,8 +2038,8 @@ function openGenerateModal() {
         return;
     }
     generateDateRange.value = [];
-    generateWorkStart.value = '';
-    generateWorkEnd.value = '';
+    generateWorkStart.value = dayjs('09:00', 'HH:mm');
+    generateWorkEnd.value = dayjs('18:00', 'HH:mm');
     generateModalOpen.value = true;
 }
 
@@ -1775,9 +2059,13 @@ async function handleGenerateConfirm() {
         return;
     }
 
-    // 默认上班时间 09:00，下班时间 18:00
-    const workStart = generateWorkStart.value || '09:00';
-    const workEnd = generateWorkEnd.value || '18:00';
+    if (!generateWorkStart.value || !generateWorkEnd.value) {
+        message.warning('请设置上班和下班时间');
+        return;
+    }
+
+    const workStart = generateWorkStart.value.format('HH:mm');
+    const workEnd = generateWorkEnd.value.format('HH:mm');
 
     generating.value = true;
     try {
@@ -1798,9 +2086,546 @@ async function handleGenerateConfirm() {
     }
 }
 
+/* =========================================================
+ * 排班单元格右键菜单 - 处理函数
+ * =======================================================*/
+
+/**
+ * 右键菜单总入口：根据 key 分发
+ */
+function handleDayCellContextMenuClick(
+    key: string,
+    coach: CoachScheduleRowVO,
+    day?: CoachDayScheduleVO,
+) {
+    if (!coach?.coachId) {
+        message.warning('缺少教练ID');
+        return;
+    }
+    const date = day?.date;
+    if (!date) {
+        message.warning('缺少日期');
+        return;
+    }
+
+    switch (key) {
+        case 'ADJUST_WORK_TIME':
+            openAdjustWorkTimeModal(coach, day);
+            break;
+        case 'SET_REST_DAY':
+            handleSetRestDay(coach, day);
+            break;
+        case 'CANCEL_REST_DAY':
+            handleCancelRestDay(coach, day);
+            break;
+        case 'BLOCK_DAY':
+            handleBlockDay(coach, day);
+            break;
+        case 'UNBLOCK_DAY':
+            handleUnblockDay(coach, day);
+            break;
+        default:
+            console.warn('[contextmenu] 未知菜单 key:', key);
+    }
+}
+
+/* =========================================================
+ * 排班单元格右键菜单 - 辅助工具
+ * =======================================================*/
+
+/**
+ * 生成 [startDateStr, endDateStr] 之间的每一天 (含首尾)
+ */
+function eachDayBetween(startDateStr: string, endDateStr: string): string[] {
+    const start = dayjs(startDateStr);
+    const end = dayjs(endDateStr);
+    if (!start.isValid() || !end.isValid() || start.isAfter(end, 'day')) return [];
+    const days: string[] = [];
+    let cursor = start;
+    let safety = 400;
+    while (!cursor.isAfter(end, 'day') && safety-- > 0) {
+        days.push(cursor.format('YYYY-MM-DD'));
+        cursor = cursor.add(1, 'day');
+    }
+    return days;
+}
+
+/**
+ * 判断单个预约是否落在新的工作时间之外（即受到影响）
+ * booking.startTime/endTime: HH:mm 或 HH:mm:ss
+ * newWorkStart/newWorkEnd:   HH:mm
+ */
+function isBookingAffectedByWorkTime(
+    booking: { startTime?: string; endTime?: string },
+    newWorkStart: string,
+    newWorkEnd: string,
+): { affected: boolean; reason?: string } {
+    const s = booking.startTime ? normalizeTime(booking.startTime) : '';
+    const e = booking.endTime ? normalizeTime(booking.endTime) : '';
+    if (!s || !e) return { affected: false };
+    if (s < newWorkStart) {
+        return { affected: true, reason: e <= newWorkStart ? '完全落在上班之前' : '开始时间早于新上班时间（被截断）' };
+    }
+    if (e > newWorkEnd) {
+        return { affected: true, reason: s >= newWorkEnd ? '完全落在下班之后' : '结束时间晚于新下班时间（被截断）' };
+    }
+    return { affected: false };
+}
+
+/**
+ * 获取一天的排班详情（含 slots + bookings）
+ */
+async function fetchDayDetailWithBookings(coachId: string, date: string) {
+    try {
+        const result = await getAdminScheduleDayDetailApi({
+            venueId: queryForm.venueId,
+            coachId,
+            startDate: date,
+            includeSlots: true,
+        });
+        const coach = result.coaches?.[0];
+        const day = coach?.days?.[0];
+        return {
+            coach,
+            day,
+            slots: (day?.slots || []) as AdminScheduleSlotVO[],
+            bookings: (day?.bookings || []) as any[],
+        };
+    } catch (e) {
+        console.error('[fetch-day-detail] error:', e);
+        return { coach: undefined, day: undefined, slots: [] as AdminScheduleSlotVO[], bookings: [] as any[] };
+    }
+}
+
+/**
+ * 刷新当前日期范围内受影响的预约列表
+ */
+async function refreshAffectedBookings() {
+    const ctx = adjustWorkTimeContext.value;
+    if (!ctx) return;
+    if (!adjustWorkTimeForm.dateRange?.length || adjustWorkTimeForm.dateRange.length < 2) {
+        message.warning('请先选择调整的日期范围');
+        return;
+    }
+    if (!adjustWorkTimeForm.workStart || !adjustWorkTimeForm.workEnd) {
+        message.warning('请先设置新的上班/下班时间');
+        return;
+    }
+    if (!adjustWorkTimeForm.workStart.isBefore(adjustWorkTimeForm.workEnd)) {
+        message.warning('下班时间必须晚于上班时间');
+        return;
+    }
+
+    const workStartStr = adjustWorkTimeForm.workStart.format('HH:mm');
+    const workEndStr = adjustWorkTimeForm.workEnd.format('HH:mm');
+
+    const [startDate, endDate] = adjustWorkTimeForm.dateRange;
+    const allDays = eachDayBetween(startDate, endDate);
+    if (!allDays.length) return;
+
+    adjustWorkTimeChecking.value = true;
+    adjustWorkTimeAffected.value = [];
+    try {
+        const affected: AffectedBookingRow[] = [];
+        for (const d of allDays) {
+            const { bookings } = await fetchDayDetailWithBookings(ctx.coachId, d);
+            for (const b of bookings) {
+                const { affected: isAffected, reason } = isBookingAffectedByWorkTime(
+                    b,
+                    workStartStr,
+                    workEndStr,
+                );
+                if (!isAffected) continue;
+                const bookingId = b.bookingId ?? b.id;
+                affected.push({
+                    rowKey: `${d}-${String(bookingId ?? b.bookingNo ?? Math.random())}`,
+                    date: d,
+                    bookingId,
+                    bookingNo: b.bookingNo,
+                    memberName: b.memberName,
+                    memberId: b.memberId,
+                    packageName: b.packageName,
+                    startTime: b.startTime,
+                    endTime: b.endTime,
+                    duration: b.duration,
+                    reason,
+                });
+            }
+        }
+        adjustWorkTimeAffected.value = affected;
+    } catch (e) {
+        console.error('[refresh-affected-bookings] error:', e);
+        message.error('检查受影响预约失败');
+    } finally {
+        adjustWorkTimeChecking.value = false;
+    }
+}
+
+/* =========================================================
+ * 1. 调整工作时间
+ * =======================================================*/
+
+/**
+ * 打开「调整工作时间」弹窗
+ */
+function openAdjustWorkTimeModal(coach: CoachScheduleRowVO, day?: CoachDayScheduleVO) {
+    const rawStart = day?.workStartTime ?? null;
+    const rawEnd = day?.workEndTime ?? null;
+    const theDate = day?.date || '';
+
+    adjustWorkTimeContext.value = {
+        coachId: String(coach.coachId),
+        coachName: coach.coachName,
+        date: theDate,
+        day,
+    };
+    adjustWorkTimeForm.dateRange = theDate ? [theDate, theDate] : [];
+    adjustWorkTimeForm.workStart = toDayjsTime(rawStart) ?? dayjs('09:00', 'HH:mm');
+    adjustWorkTimeForm.workEnd = toDayjsTime(rawEnd) ?? dayjs('18:00', 'HH:mm');
+    adjustWorkTimeForm.conflictStrategy = 'REJECT';
+    adjustWorkTimeSubmitting.value = false;
+    adjustWorkTimeChecking.value = false;
+    adjustWorkTimeAffected.value = [];
+    adjustWorkTimeModalOpen.value = true;
+}
+
+/**
+ * 关闭「调整工作时间」弹窗
+ */
+function closeAdjustWorkTimeModal() {
+    adjustWorkTimeModalOpen.value = false;
+    adjustWorkTimeContext.value = null;
+    adjustWorkTimeForm.dateRange = [];
+    adjustWorkTimeForm.workStart = null;
+    adjustWorkTimeForm.workEnd = null;
+    adjustWorkTimeForm.conflictStrategy = 'REJECT';
+    adjustWorkTimeSubmitting.value = false;
+    adjustWorkTimeChecking.value = false;
+    adjustWorkTimeAffected.value = [];
+}
+
+/**
+ * 刷新当前打开的排班详情抽屉（如果正好落在被修改的 coach / dateRange 里）
+ */
+async function refreshDetailIfOverlapping(coachId: string, startDate: string, endDate: string) {
+    if (!selectedCoach.value || !selectedDay.value) return;
+    if (String(selectedCoach.value.coachId) !== String(coachId)) return;
+    if (selectedDay.value.date < startDate || selectedDay.value.date > endDate) return;
+    await handleOpenDayDetail(selectedCoach.value, selectedDay.value);
+}
+
+/**
+ * 提交「调整工作时间」，实现 REJECT / CANCEL_AFFECTED 两种策略
+ */
+async function submitAdjustWorkTime() {
+    if (!adjustWorkTimeContext.value) return;
+    const { coachId, coachName } = adjustWorkTimeContext.value;
+    if (!coachId) {
+        message.warning('缺少教练ID');
+        return;
+    }
+    if (!adjustWorkTimeForm.dateRange?.length || adjustWorkTimeForm.dateRange.length < 2) {
+        message.warning('请选择调整的日期范围');
+        return;
+    }
+    if (!adjustWorkTimeForm.workStart || !adjustWorkTimeForm.workEnd) {
+        message.warning('请同时设置上班与下班时间');
+        return;
+    }
+    if (!adjustWorkTimeForm.workStart.isBefore(adjustWorkTimeForm.workEnd)) {
+        message.warning('下班时间必须晚于上班时间');
+        return;
+    }
+
+    const workStartStr = adjustWorkTimeForm.workStart.format('HH:mm');
+    const workEndStr = adjustWorkTimeForm.workEnd.format('HH:mm');
+
+    const [startDate, endDate] = adjustWorkTimeForm.dateRange;
+    const allDays = eachDayBetween(startDate, endDate);
+    if (!allDays.length) {
+        message.warning('日期范围无效');
+        return;
+    }
+
+    // 1) 先确保已拿到受影响预约（避免用户没点「重新检查」直接提交）
+    if (adjustWorkTimeAffected.value.length === 0 && !adjustWorkTimeChecking.value) {
+        await refreshAffectedBookings();
+    }
+
+    // 2) REJECT 策略：有冲突 -> 拒绝
+    if (adjustWorkTimeForm.conflictStrategy === 'REJECT' && adjustWorkTimeAffected.value.length > 0) {
+        message.warning(
+            `存在 ${adjustWorkTimeAffected.value.length} 条受影响的预约，请先处理（切换策略或手动取消后重试）`,
+        );
+        return;
+    }
+
+    // 3) CANCEL_AFFECTED 策略：先取消所有受影响预约
+    adjustWorkTimeSubmitting.value = true;
+    try {
+        if (adjustWorkTimeForm.conflictStrategy === 'CANCEL_AFFECTED' && adjustWorkTimeAffected.value.length > 0) {
+            const toCancel = adjustWorkTimeAffected.value.filter((r) => r.bookingId != null);
+            for (const r of toCancel) {
+                const bookingId = String(r.bookingId);
+                try {
+                    await cancelAdminBookingApi({
+                        bookingId,
+                        cancelReason: `管理员调整工作时间（${workStartStr}-${workEndStr}）`,
+                        operatorName: 'ADMIN',
+                    });
+                } catch (e) {
+                    console.error('[cancel-affected-booking] error:', e, r);
+                    message.error(`取消预约失败：${r.bookingNo || bookingId}`);
+                    throw e;
+                }
+            }
+        }
+
+        // 4) 按天调用 updateCoachScheduleWorkTimeApi
+        const baseReason =
+            `管理员调整工作时间范围 ${startDate} ~ ${endDate}，` +
+            `新工作时间 ${workStartStr}-${workEndStr}`;
+        let successCount = 0;
+        for (const d of allDays) {
+            const payload: UpdateCoachScheduleWorkTimeDTO = {
+                coachId,
+                venueId: queryForm.venueId,
+                scheduleDate: d,
+                workStartTime: workStartStr,
+                workEndTime: workEndStr,
+                operatorName: 'ADMIN',
+                reason: baseReason,
+            };
+            try {
+                console.log('[adjust-work-time] payload:', payload);
+                await updateCoachScheduleWorkTimeApi(payload);
+                successCount += 1;
+            } catch (e) {
+                console.error('[adjust-work-time-day] error:', d, e);
+                message.error(`${d} 调整工作时间失败`);
+                throw e;
+            }
+        }
+
+        message.success(`工作时间调整成功，共更新 ${successCount} 天`);
+        console.log('[adjust-work-time-done] 更新范围:', {
+            coachId,
+            coachName,
+            startDate,
+            endDate,
+            days: allDays,
+            workStart: workStartStr,
+            workEnd: workEndStr,
+            strategy: adjustWorkTimeForm.conflictStrategy,
+            cancelledBookings: adjustWorkTimeAffected.value.length,
+        });
+        closeAdjustWorkTimeModal();
+        await handleSearch();
+        await refreshDetailIfOverlapping(coachId, startDate, endDate);
+    } catch (e) {
+        console.error('[submit-adjust-work-time] error:', e);
+    } finally {
+        adjustWorkTimeSubmitting.value = false;
+    }
+}
+
+/* ---------- 2. 设置当天为休息 ---------- */
+
+function handleSetRestDay(coach: CoachScheduleRowVO, day: CoachDayScheduleVO) {
+    if (!coach?.coachId || !day?.date) return;
+
+    if (day.isRestDay === ScheduleConstants.REST_DAY_YES) {
+        message.info('该日期已为休息日，无需重复设置');
+        return;
+    }
+
+    AModal.confirm({
+        title: `确认将 ${day.date} 设为休息日？`,
+        content: `教练：${coach.coachName || coach.coachId}。设置后当天所有时间片将不再可预约。`,
+        okText: '确认设置',
+        okType: 'warning',
+        cancelText: '取消',
+        async onOk() {
+            try {
+                const payload: UpdateCoachScheduleRestDayDTO = {
+                    scheduleId: day.scheduleId,
+                    coachId: coach.coachId,
+                    venueId: queryForm.venueId,
+                    scheduleDate: day.date,
+                    isRestDay: ScheduleConstants.REST_DAY_YES,
+                    operatorName: 'ADMIN',
+                    reason: '管理员设置休息日',
+                };
+                console.log('[set-rest-day] payload:', payload);
+                await updateCoachScheduleRestDayApi(payload);
+
+                message.success('已设为休息日');
+                await handleSearch();
+                if (
+                    String(selectedCoach.value?.coachId) === String(coach.coachId) &&
+                    selectedDay.value?.date === day.date
+                ) {
+                    await handleOpenDayDetail(selectedCoach.value, selectedDay.value);
+                }
+            } catch (e) {
+                console.error('[set-rest-day] error:', e);
+                message.error('设置休息日失败');
+            }
+        },
+    });
+}
+
+/* ---------- 3. 取消当天休息 ---------- */
+
+function handleCancelRestDay(coach: CoachScheduleRowVO, day: CoachDayScheduleVO) {
+    if (!coach?.coachId || !day?.date) return;
+
+    if (day.isRestDay !== ScheduleConstants.REST_DAY_YES) {
+        message.info('该日期并非休息日，无需取消');
+        return;
+    }
+
+    AModal.confirm({
+        title: `确认取消 ${day.date} 的休息日？`,
+        content: `教练：${coach.coachName || coach.coachId}。取消后将恢复为工作日。`,
+        okText: '确认取消休息',
+        cancelText: '返回',
+        async onOk() {
+            try {
+                const payload: UpdateCoachScheduleRestDayDTO = {
+                    scheduleId: day.scheduleId,
+                    coachId: coach.coachId,
+                    venueId: queryForm.venueId,
+                    scheduleDate: day.date,
+                    isRestDay: ScheduleConstants.REST_DAY_NO,
+                    operatorName: 'ADMIN',
+                    reason: '管理员取消休息日',
+                };
+                console.log('[cancel-rest-day] payload:', payload);
+                await updateCoachScheduleRestDayApi(payload);
+
+                message.success('已取消休息日');
+                await handleSearch();
+                if (
+                    String(selectedCoach.value?.coachId) === String(coach.coachId) &&
+                    selectedDay.value?.date === day.date
+                ) {
+                    await handleOpenDayDetail(selectedCoach.value, selectedDay.value);
+                }
+            } catch (e) {
+                console.error('[cancel-rest-day] error:', e);
+                message.error('取消休息日失败');
+            }
+        },
+    });
+}
+
+/* ---------- 4. 阻塞当日（内部培训等） ---------- */
+
+async function handleBlockDay(coach: CoachScheduleRowVO, day: CoachDayScheduleVO) {
+    if (!coach?.coachId || !day?.date) return;
+
+    AModal.confirm({
+        title: `确认阻塞 ${day.date} 当日排班？`,
+        content: `教练：${coach.coachName || coach.coachId}。将阻塞当日所有已生成的时间片（含可用 / 已预约），已预约时段请提前与会员沟通。`,
+        okText: '确认阻塞',
+        okType: 'warning',
+        cancelText: '返回',
+        async onOk() {
+            try {
+                // 先取当天完整 slots
+                const { slots } = await fetchDayDetailWithBookings(String(coach.coachId), day.date);
+                const allSlotIds = (slots || []).map((s) => s.slot).filter(Boolean) as string[];
+                if (!allSlotIds.length) {
+                    message.warning('当日无已生成时间片，无需阻塞');
+                    return;
+                }
+                const payload: BlockCoachScheduleSlotsDTO = {
+                    scheduleId: day.scheduleId,
+                    coachId: coach.coachId,
+                    venueId: queryForm.venueId,
+                    scheduleDate: day.date,
+                    slots: allSlotIds,
+                    reason: '内部培训 / 其他内部占用',
+                    operatorName: 'ADMIN',
+                };
+                console.log('[block-day] payload:', payload);
+                await blockCoachScheduleSlotsApi(payload);
+
+                message.success('已阻塞当日排班');
+                await handleSearch();
+                if (
+                    String(selectedCoach.value?.coachId) === String(coach.coachId) &&
+                    selectedDay.value?.date === day.date
+                ) {
+                    await handleOpenDayDetail(selectedCoach.value, selectedDay.value);
+                }
+            } catch (e) {
+                console.error('[block-day] error:', e);
+                message.error('阻塞当日失败');
+            }
+        },
+    });
+}
+
+/* ---------- 5. 取消阻塞 ---------- */
+
+async function handleUnblockDay(coach: CoachScheduleRowVO, day: CoachDayScheduleVO) {
+    if (!coach?.coachId || !day?.date) return;
+
+    if ((day.blockedSlots ?? 0) === 0) {
+        message.info('当前日期并无阻塞的时间片');
+    }
+
+    AModal.confirm({
+        title: `确认取消 ${day.date} 的阻塞？`,
+        content: `教练：${coach.coachName || coach.coachId}。取消后当日所有被阻塞的时间片将回到「可预约」状态。`,
+        okText: '确认取消阻塞',
+        cancelText: '返回',
+        async onOk() {
+            try {
+                const { slots } = await fetchDayDetailWithBookings(String(coach.coachId), day.date);
+                const blocked = (slots || [])
+                    .filter((s) => s.status === ScheduleConstants.SLOT_STATUS_BLOCKED && s.slot)
+                    .map((s) => s.slot as string);
+                if (!blocked.length) {
+                    message.warning('未找到被阻塞的时间片');
+                    return;
+                }
+                const payload: UnblockCoachScheduleSlotsDTO = {
+                    scheduleId: day.scheduleId,
+                    coachId: coach.coachId,
+                    venueId: queryForm.venueId,
+                    scheduleDate: day.date,
+                    slots: blocked,
+                    operatorName: 'ADMIN',
+                    reason: '管理员取消阻塞',
+                };
+                console.log('[unblock-day] payload:', payload);
+                await unblockCoachScheduleSlotsApi(payload);
+
+                message.success('已取消阻塞');
+                await handleSearch();
+                if (
+                    String(selectedCoach.value?.coachId) === String(coach.coachId) &&
+                    selectedDay.value?.date === day.date
+                ) {
+                    await handleOpenDayDetail(selectedCoach.value, selectedDay.value);
+                }
+            } catch (e) {
+                console.error('[unblock-day] error:', e);
+                message.error('取消阻塞失败');
+            }
+        },
+    });
+}
+
 onMounted(async () => {
     await loadVenueOptions();
     handleSearch();
+});
+
+onBeforeUnmount(() => {
 });
 </script>
 
@@ -2526,6 +3351,156 @@ onMounted(async () => {
     font-size: 12px;
     color: var(--ant-color-text-secondary);
     font-style: italic;
+}
+
+/* ============ 排班单元格右键菜单 - wrapper ============ */
+.day-cell-wrapper {
+    position: relative;
+    width: 100%;
+}
+
+.day-cell-wrapper :deep(.day-cell) {
+    min-height: 88px;
+}
+
+/* ============ 调整工作时间弹窗 ============ */
+.worktime-modal-content {
+    color: var(--sv-text);
+}
+
+.worktime-hint {
+    margin-top: 4px;
+    padding: 10px 12px;
+    font-size: 13px;
+    color: var(--sv-text-secondary);
+    background: var(--sv-bg-soft);
+    border: 1px solid var(--sv-border);
+    border-radius: 6px;
+}
+
+.worktime-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--sv-border);
+}
+
+/* 冲突处理策略单选组 */
+.worktime-strategy-group {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+}
+
+.worktime-strategy-group :deep(.ant-radio-wrapper) {
+    display: flex;
+    align-items: flex-start;
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--sv-border);
+    border-radius: 8px;
+    margin-inline-end: 0 !important;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.worktime-strategy-group :deep(.ant-radio-wrapper:hover) {
+    border-color: var(--primary, #2f7bff);
+    background: var(--sv-bg-soft);
+}
+
+.worktime-strategy-group :deep(.ant-radio-wrapper-checked) {
+    border-color: var(--primary, #2f7bff);
+    background: color-mix(in oklab, var(--primary, #2f7bff) 8%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--primary, #2f7bff) 30%, transparent);
+}
+
+.worktime-strategy-group :deep(.ant-radio) {
+    margin-top: 2px;
+    margin-inline-end: 10px;
+}
+
+.worktime-strategy-desc {
+    margin-top: 4px;
+    margin-left: 20px; /* 与单选项文本对齐 */
+    font-size: 12px;
+    color: var(--sv-text-secondary);
+    line-height: 1.55;
+}
+
+/* 冲突预约摘要 / 表格 区域 */
+.worktime-affected-wrap {
+    margin-top: 2px;
+}
+
+.worktime-affected-summary {
+    padding: 10px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--sv-border);
+    background: var(--sv-bg-soft);
+    margin-bottom: 10px;
+    font-size: 13px;
+    color: var(--sv-text-secondary);
+}
+
+.worktime-affected-summary--danger {
+    background: color-mix(in oklab, var(--sv-danger, #ef4444) 10%, transparent);
+    border-color: color-mix(in oklab, var(--sv-danger, #ef4444) 45%, var(--sv-border));
+    color: var(--sv-danger, #ef4444);
+}
+
+.worktime-affected-wrap :deep(.ant-table-wrapper) {
+    border: 1px solid var(--sv-border);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+/* 原生 worktime-form 样式（替代 AForm/ARow/ACol/AFormItem 避免 slot 外部调用警告） */
+.worktime-form {
+    display: block;
+    color: var(--sv-text);
+}
+
+.worktime-form-row {
+    display: block;
+    margin-bottom: 16px;
+}
+
+.worktime-form-row--full {
+    margin-bottom: 4px;
+}
+
+.worktime-form-grid2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 8px;
+}
+
+.worktime-form-label {
+    display: inline-flex;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--sv-text);
+    line-height: 1.5;
+}
+
+.worktime-form-required {
+    margin-left: 3px;
+    color: var(--sv-danger, #ef4444);
+    font-family: SimSun, sans-serif;
+    font-size: 14px;
+}
+
+@media (max-width: 768px) {
+    .worktime-form-grid2 {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0;
+    }
 }
 </style>
 
