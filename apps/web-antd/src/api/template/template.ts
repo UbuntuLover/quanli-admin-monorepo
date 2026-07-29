@@ -33,6 +33,7 @@ export interface CreateSinglePackageProductRequest {
 
     /** 续费配置 */
     allowRenewal?: number;
+    renewalPrice?: number;
     renewalWindowDaysBeforeExpire?: number;
     renewalGraceDaysAfterExpire?: number;
 
@@ -70,6 +71,7 @@ export interface CreateComboPackageProductRequest {
 
     /** 续费配置 */
     allowRenewal?: number;
+    renewalPrice?: number;
     renewalWindowDaysBeforeExpire?: number;
     renewalGraceDaysAfterExpire?: number;
 
@@ -161,6 +163,7 @@ export interface PackageTemplateListDTO {
 
     /** 续费配置 */
     allowRenewal?: number;
+    renewalPrice?: number | null;
     renewalWindowDaysBeforeExpire?: number;
     renewalGraceDaysAfterExpire?: number;
     version?: number;
@@ -209,6 +212,7 @@ export interface PackageTemplateDetailDTO {
 
     /** 续费配置 */
     allowRenewal?: number;
+    renewalPrice?: number | null;
     renewalWindowDaysBeforeExpire?: number;
     renewalGraceDaysAfterExpire?: number;
     version?: number;

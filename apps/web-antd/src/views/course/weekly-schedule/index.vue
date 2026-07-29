@@ -840,7 +840,7 @@
                                 v-model:value="generateWorkStart"
                                 format="HH:mm"
                                 :style="{ width: '100%' }"
-                                :placeholder="'09:00'"
+                                :placeholder="'10:00'"
                             />
                         </a-form-item>
                     </a-col>
@@ -850,7 +850,7 @@
                                 v-model:value="generateWorkEnd"
                                 format="HH:mm"
                                 :style="{ width: '100%' }"
-                                :placeholder="'18:00'"
+                                :placeholder="'22:00'"
                             />
                         </a-form-item>
                     </a-col>
@@ -954,8 +954,8 @@ const detailDrawerOpen = ref(false);
 const generating = ref(false);
 const generateModalOpen = ref(false);
 const generateDateRange = ref<string[]>([]);
-const generateWorkStart = ref<Dayjs | null>(dayjs('09:00', 'HH:mm'));
-const generateWorkEnd = ref<Dayjs | null>(dayjs('18:00', 'HH:mm'));
+const generateWorkStart = ref<Dayjs | null>(dayjs('10:00', 'HH:mm'));
+const generateWorkEnd = ref<Dayjs | null>(dayjs('22:00', 'HH:mm'));
 
 // 排班单元格右键菜单 - 调整工作时间弹窗
 interface AdjustWorkTimeContext {
@@ -2038,8 +2038,8 @@ function openGenerateModal() {
         return;
     }
     generateDateRange.value = [];
-    generateWorkStart.value = dayjs('09:00', 'HH:mm');
-    generateWorkEnd.value = dayjs('18:00', 'HH:mm');
+    generateWorkStart.value = dayjs('10:00', 'HH:mm');
+    generateWorkEnd.value = dayjs('22:00', 'HH:mm');
     generateModalOpen.value = true;
 }
 

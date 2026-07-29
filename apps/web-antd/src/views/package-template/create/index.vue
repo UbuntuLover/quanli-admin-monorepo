@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted, reactive, ref} from 'vue';
-import { useRoute } from 'vue-router';
+import {useRoute} from 'vue-router';
 import type {CascaderOption} from 'ant-design-vue';
 import {
     Button as AButton,
@@ -92,10 +92,11 @@ const baseForm = reactive({
     stockQuantity: 999999,
 
     // SKU属性：动态键值对
-    attributesKv: [{ key: '', value: '' }] as KvItem[],
+    attributesKv: [{key: '', value: ''}] as KvItem[],
 
     // 续费配置
-    allowRenewal: 0,
+    allowRenewal: 1,
+    renewalPriceYuan: undefined as number | undefined,
     renewalWindowDaysBeforeExpire: 7,
     renewalGraceDaysAfterExpire: 3,
 });
@@ -112,7 +113,7 @@ const singleForm = reactive({
 
 // 组合卡专属
 const comboChildren = ref<PackageProductApi.CreateComboChildItem[]>([
-    { childTemplateId: '', quantity: 1, displayName: '', sortOrder: 0 },
+    {childTemplateId: '', quantity: 1, displayName: '', sortOrder: 0},
 ]);
 
 const isCourse = computed(() => singleForm.cardType === 'COURSE');
@@ -126,6 +127,12 @@ function yuanToCent(yuan: number): number {
 function parseStringArray(text: string): string[] | undefined {
     const arr = text.split(',').map((s) => s.trim()).filter(Boolean);
     return arr.length ? arr : undefined;
+}
+function onAllowRenewalChange(checked: boolean) {
+    baseForm.allowRenewal = checked ? 1: 0;
+    if (baseForm.allowRenewal !== 1) {
+        baseForm.renewalPriceYuan = undefined;
+    }
 }
 
 function buildAttributesFromKv(): Record<string, string> | undefined {
@@ -141,13 +148,13 @@ function buildAttributesFromKv(): Record<string, string> | undefined {
 }
 
 function addAttrRow() {
-    baseForm.attributesKv.push({ key: '', value: '' });
+    baseForm.attributesKv.push({key: '', value: ''});
 }
 
 function removeAttrRow(index: number) {
     baseForm.attributesKv.splice(index, 1);
     if (!baseForm.attributesKv.length) {
-        baseForm.attributesKv.push({ key: '', value: '' });
+        baseForm.attributesKv.push({key: '', value: ''});
     }
 }
 
@@ -179,6 +186,11 @@ function validateCommon() {
     if (baseForm.originalPriceYuan <= 0 || baseForm.sellingPriceYuan <= 0) {
         throw new Error('价格必须大于0');
     }
+    if (baseForm.allowRenewal === 1) {
+        if (baseForm.renewalPriceYuan == null || baseForm.renewalPriceYuan <= 0) {
+            throw new Error('开启续费后，续费价格必须大于0');
+        }
+    }
     if (baseForm.sellingPriceYuan > baseForm.originalPriceYuan) {
         throw new Error('售价不能高于原价');
     }
@@ -209,13 +221,13 @@ async function loadVenues() {
 async function loadChildTemplates() {
     try {
         childTemplateLoading.value = true;
-        
+
         // 分别获取COURSE和VENUE类型的单卡模板
         const [courseTemplates, venueTemplates] = await Promise.all([
             getAvailableChildTemplatesApi('COURSE'),
             getAvailableChildTemplatesApi('VENUE'),
         ]);
-        
+
         // 合并所有模板并转换格式
         const allTemplates = [...(courseTemplates || []), ...(venueTemplates || [])];
         childTemplateOptions.value = allTemplates.map((t) => ({
@@ -251,7 +263,7 @@ function buildCascaderOptions(categories: CategoryDTO[], level: number = 1): Cas
     if (level > 3) {
         return [];
     }
-    
+
     return categories.map((cat) => {
         const option: CascaderOption = {
             value: cat.id,
@@ -330,6 +342,10 @@ async function submitSingle() {
         // 提交层单位：分
         originalPrice: yuanToCent(baseForm.originalPriceYuan),
         sellingPrice: yuanToCent(baseForm.sellingPriceYuan),
+        renewalPrice:
+            baseForm.allowRenewal === 1 && baseForm.renewalPriceYuan != null
+                ? yuanToCent(baseForm.renewalPriceYuan)
+                : null,
         newCustomerPrice:
             baseForm.newCustomerPriceYuan != null ? yuanToCent(baseForm.newCustomerPriceYuan) : null,
 
@@ -400,6 +416,10 @@ async function submitCombo() {
         children: normalizedChildren,
 
         allowRenewal: baseForm.allowRenewal,
+        renewalPrice:
+            baseForm.allowRenewal === 1 && baseForm.renewalPriceYuan != null
+                ? yuanToCent(baseForm.renewalPriceYuan)
+                : null,
         renewalWindowDaysBeforeExpire: baseForm.renewalWindowDaysBeforeExpire,
         renewalGraceDaysAfterExpire: baseForm.renewalGraceDaysAfterExpire,
 
@@ -459,8 +479,8 @@ onMounted(() => {
     <div class="page-wrap">
         <a-card title="创建权益卡模板商品" :bordered="false">
             <a-tabs v-model:activeKey="activeTab">
-                <a-tab-pane key="SINGLE" tab="单卡（SINGLE）" />
-                <a-tab-pane key="COMBO" tab="组合卡（COMBO）" />
+                <a-tab-pane key="SINGLE" tab="单卡（SINGLE）"/>
+                <a-tab-pane key="COMBO" tab="组合卡（COMBO）"/>
             </a-tabs>
 
             <a-form layout="vertical">
@@ -468,12 +488,12 @@ onMounted(() => {
                 <a-row :gutter="16">
                     <a-col :span="8">
                         <a-form-item label="模板名称" required>
-                            <a-input v-model:value="baseForm.templateName" placeholder="请输入模板名称" />
+                            <a-input v-model:value="baseForm.templateName" placeholder="请输入模板名称"/>
                         </a-form-item>
                     </a-col>
                     <a-col :span="8">
                         <a-form-item label="有效天数" required>
-                            <a-input-number v-model:value="baseForm.validityDays" :min="1" style="width: 100%" />
+                            <a-input-number v-model:value="baseForm.validityDays" :min="1" style="width: 100%"/>
                         </a-form-item>
                     </a-col>
                     <a-col :span="8">
@@ -494,40 +514,74 @@ onMounted(() => {
                 <a-row :gutter="16">
                     <a-col :span="8">
                         <a-form-item label="原价（元）" required>
-                            <a-input-number v-model:value="baseForm.originalPriceYuan" :min="0.01" :step="0.01" :precision="2" style="width: 100%" />
+                            <a-input-number v-model:value="baseForm.originalPriceYuan" :min="0.01" :step="0.01"
+                                            :precision="2" style="width: 100%"/>
                         </a-form-item>
                     </a-col>
                     <a-col :span="8">
                         <a-form-item label="售价（元）" required>
-                            <a-input-number v-model:value="baseForm.sellingPriceYuan" :min="0.01" :step="0.01" :precision="2" style="width: 100%" />
+                            <a-input-number v-model:value="baseForm.sellingPriceYuan" :min="0.01" :step="0.01"
+                                            :precision="2" style="width: 100%"/>
                         </a-form-item>
                     </a-col>
                     <a-col :span="8">
                         <a-form-item label="新客价（元）">
-                            <a-input-number v-model:value="baseForm.newCustomerPriceYuan" :min="0.01" :step="0.01" :precision="2" style="width: 100%" />
+                            <a-input-number v-model:value="baseForm.newCustomerPriceYuan" :min="0.01" :step="0.01"
+                                            :precision="2" style="width: 100%"/>
                         </a-form-item>
                     </a-col>
                 </a-row>
 
                 <a-row :gutter="16">
-                        <a-col :span="8">
-                            <a-form-item label="是否允许续费">
-                                <a-switch :checked="baseForm.allowRenewal === 1" @change="(checked:boolean)=>baseForm.allowRenewal = checked ? 1 : 0" />
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="8">
-                            <a-form-item label="到期前可续费天数">
-                                <a-input-number v-model:value="baseForm.renewalWindowDaysBeforeExpire" :min="0" style="width: 100%" placeholder="到期前多少天可续费" />
-                            </a-form-item>
-                        </a-col>
-                        <a-col :span="8">
-                            <a-form-item label="到期后宽限天数">
-                                <a-input-number v-model:value="baseForm.renewalGraceDaysAfterExpire" :min="0" style="width: 100%" placeholder="到期后多少天内仍可续费" />
-                            </a-form-item>
-                        </a-col>
-                    </a-row>
+                    <a-col :span="6">
+                        <a-form-item label="是否允许续费">
+                            <a-switch
+                                :checked="baseForm.allowRenewal === 1"
+                                @change="onAllowRenewalChange"
+                            />
+                        </a-form-item>
+                    </a-col>
 
-                    <a-row v-if="activeTab === 'SINGLE'" :gutter="16">
+                    <a-col :span="6" v-if="baseForm.allowRenewal === 1">
+                        <a-form-item label="续费价格（元）" required>
+                            <a-input-number
+                                v-model:value="baseForm.renewalPriceYuan"
+                                :min="0.01"
+                                :step="0.01"
+                                :precision="2"
+                                style="width: 100%"
+                                placeholder="请输入续费价格"
+                            />
+                        </a-form-item>
+                    </a-col>
+
+                    <a-col :span="6">
+                        <a-form-item label="到期前可续费天数">
+                            <a-input-number
+                                v-model:value="baseForm.renewalWindowDaysBeforeExpire"
+                                :min="0"
+                                style="width: 100%"
+                                placeholder="到期前多少天可续费"
+                                :disabled="baseForm.allowRenewal !== 1"
+                            />
+                        </a-form-item>
+                    </a-col>
+
+                    <a-col :span="6">
+                        <a-form-item label="到期后宽限天数">
+                            <a-input-number
+                                v-model:value="baseForm.renewalGraceDaysAfterExpire"
+                                :min="0"
+                                style="width: 100%"
+                                placeholder="到期后多少天内仍可续费"
+                                :disabled="baseForm.allowRenewal !== 1"
+                            />
+                        </a-form-item>
+                    </a-col>
+                </a-row>
+
+
+                <a-row v-if="activeTab === 'SINGLE'" :gutter="16">
                     <a-col :span="8">
                         <a-form-item label="单卡类型" required>
                             <a-select v-model:value="singleForm.cardType">
@@ -540,12 +594,12 @@ onMounted(() => {
                     <template v-if="isCourse">
                         <a-col :span="8">
                             <a-form-item label="课程次数" required>
-                                <a-input-number v-model:value="singleForm.courseTimes" :min="1" style="width: 100%" />
+                                <a-input-number v-model:value="singleForm.courseTimes" :min="1" style="width: 100%"/>
                             </a-form-item>
                         </a-col>
                         <a-col :span="8">
                             <a-form-item label="课程时长(min)" required>
-                                <a-input-number v-model:value="singleForm.courseDuration" :min="1" style="width: 100%" />
+                                <a-input-number v-model:value="singleForm.courseDuration" :min="1" style="width: 100%"/>
                             </a-form-item>
                         </a-col>
                     </template>
@@ -561,7 +615,7 @@ onMounted(() => {
                         </a-col>
                         <a-col :span="8" v-if="singleForm.venueBenefitType === 'COUNT'">
                             <a-form-item label="场地总次数" required>
-                                <a-input-number v-model:value="singleForm.venueTimes" :min="1" style="width: 100%" />
+                                <a-input-number v-model:value="singleForm.venueTimes" :min="1" style="width: 100%"/>
                             </a-form-item>
                         </a-col>
                     </template>
@@ -569,7 +623,8 @@ onMounted(() => {
                     <template v-if="isCourse">
                         <a-col :span="8">
                             <a-form-item label="可选教练">
-                                <a-switch :checked="singleForm.canSpecifyCoach === 1" @change="(checked:boolean)=>singleForm.canSpecifyCoach = checked ? 1 : 0" />
+                                <a-switch :checked="singleForm.canSpecifyCoach === 1"
+                                          @change="(checked:boolean)=>singleForm.canSpecifyCoach = checked ? 1 : 0"/>
                             </a-form-item>
                         </a-col>
                     </template>
@@ -595,26 +650,29 @@ onMounted(() => {
                                 </a-col>
                                 <a-col :span="4">
                                     <a-form-item label="数量" required>
-                                        <a-input-number v-model:value="child.quantity" :min="1" style="width: 100%" />
+                                        <a-input-number v-model:value="child.quantity" :min="1" style="width: 100%"/>
                                     </a-form-item>
                                 </a-col>
                                 <a-col :span="6">
                                     <a-form-item label="显示名">
-                                        <a-input v-model:value="child.displayName" placeholder="可为空，默认模板名" />
+                                        <a-input v-model:value="child.displayName" placeholder="可为空，默认模板名"/>
                                     </a-form-item>
                                 </a-col>
                                 <a-col :span="4">
                                     <a-form-item label="排序">
-                                        <a-input-number v-model:value="child.sortOrder" :min="0" style="width: 100%" />
+                                        <a-input-number v-model:value="child.sortOrder" :min="0" style="width: 100%"/>
                                     </a-form-item>
                                 </a-col>
                                 <a-col :span="2" style="display: flex; align-items: end">
-                                    <a-button danger @click="removeChild(index)" :disabled="comboChildren.length <= 1">删除</a-button>
+                                    <a-button danger @click="removeChild(index)" :disabled="comboChildren.length <= 1">
+                                        删除
+                                    </a-button>
                                 </a-col>
                             </a-row>
                         </a-card>
                         <a-button type="dashed" block @click="addChild">+ 新增子项</a-button>
-                        <div v-if="childTemplateOptions.length === 0 && !childTemplateLoading" class="text-xs text-gray-400">
+                        <div v-if="childTemplateOptions.length === 0 && !childTemplateLoading"
+                             class="text-xs text-gray-400">
                             暂无可用的子卡模板，请先创建单卡模板
                         </div>
                     </a-space>
@@ -624,7 +682,7 @@ onMounted(() => {
                 <a-row :gutter="16">
                     <a-col :span="8">
                         <a-form-item label="商品名称" required>
-                            <a-input v-model:value="baseForm.productName" />
+                            <a-input v-model:value="baseForm.productName"/>
                         </a-form-item>
                     </a-col>
                     <a-col :span="12">
@@ -650,7 +708,7 @@ onMounted(() => {
                     </a-col>
                     <a-col :span="4">
                         <a-form-item label="品牌ID">
-                            <a-input-number v-model:value="baseForm.brandId" :min="1" style="width: 100%" />
+                            <a-input-number v-model:value="baseForm.brandId" :min="1" style="width: 100%"/>
                         </a-form-item>
                     </a-col>
                 </a-row>
@@ -692,17 +750,17 @@ onMounted(() => {
                 <a-row :gutter="16">
                     <a-col :span="8">
                         <a-form-item label="SKU名称" required>
-                            <a-input v-model:value="baseForm.skuName" />
+                            <a-input v-model:value="baseForm.skuName"/>
                         </a-form-item>
                     </a-col>
                     <a-col :span="8">
                         <a-form-item label="SKU图片URL">
-                            <a-input v-model:value="baseForm.skuImage" />
+                            <a-input v-model:value="baseForm.skuImage"/>
                         </a-form-item>
                     </a-col>
                     <a-col :span="8">
                         <a-form-item label="库存">
-                            <a-input-number v-model:value="baseForm.stockQuantity" :min="0" style="width: 100%" />
+                            <a-input-number v-model:value="baseForm.stockQuantity" :min="0" style="width: 100%"/>
                         </a-form-item>
                     </a-col>
                 </a-row>
@@ -711,15 +769,19 @@ onMounted(() => {
                 <a-space direction="vertical" style="width: 100%">
                     <a-row v-for="(item, index) in baseForm.attributesKv" :key="index" :gutter="12">
                         <a-col :span="10">
-                            <a-input v-model:value="item.key" placeholder="属性名，如 color" />
+                            <a-input v-model:value="item.key" placeholder="属性名，如 color"/>
                         </a-col>
                         <a-col :span="10">
-                            <a-input v-model:value="item.value" placeholder="属性值，如 red" />
+                            <a-input v-model:value="item.value" placeholder="属性值，如 red"/>
                         </a-col>
                         <a-col :span="4">
                             <a-space>
-                                <a-button danger @click="removeAttrRow(index)" :disabled="baseForm.attributesKv.length <= 1">删除</a-button>
-                                <a-button type="dashed" @click="addAttrRow" v-if="index === baseForm.attributesKv.length - 1">新增</a-button>
+                                <a-button danger @click="removeAttrRow(index)"
+                                          :disabled="baseForm.attributesKv.length <= 1">删除
+                                </a-button>
+                                <a-button type="dashed" @click="addAttrRow"
+                                          v-if="index === baseForm.attributesKv.length - 1">新增
+                                </a-button>
                             </a-space>
                         </a-col>
                     </a-row>
@@ -728,12 +790,12 @@ onMounted(() => {
                 <a-row :gutter="16" style="margin-top: 12px">
                     <a-col :span="6">
                         <a-form-item label="是否新品">
-                            <a-switch :checked="baseForm.isNew === 1" @change="(v:boolean)=>baseForm.isNew=v?1:0" />
+                            <a-switch :checked="baseForm.isNew === 1" @change="(v:boolean)=>baseForm.isNew=v?1:0"/>
                         </a-form-item>
                     </a-col>
                     <a-col :span="6">
                         <a-form-item label="是否热门">
-                            <a-switch :checked="baseForm.isHot === 1" @change="(v:boolean)=>baseForm.isHot=v?1:0" />
+                            <a-switch :checked="baseForm.isHot === 1" @change="(v:boolean)=>baseForm.isHot=v?1:0"/>
                         </a-form-item>
                     </a-col>
                 </a-row>
