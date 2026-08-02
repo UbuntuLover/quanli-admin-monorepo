@@ -4,17 +4,16 @@
             <template #title>
                 <div class="card-header">
                     <a-button type="link" @click="handleBack">
-                        <a-icon component="ArrowLeft" />
                         返回
                     </a-button>
-                    <span class="card-title">创建免责声明</span>
+                    <span class="card-title">创建协议</span>
                 </div>
             </template>
 
             <a-steps :current="currentStep" class="mb-6">
-                <a-step title="文档信息" />
-                <a-step title="版本内容" />
-                <a-step title="确认发布" />
+                <a-step title="文档信息"/>
+                <a-step title="版本内容"/>
+                <a-step title="确认发布"/>
             </a-steps>
 
             <a-spin :spinning="loading">
@@ -22,13 +21,14 @@
                     <a-form layout="vertical" :model="docForm">
                         <a-row :gutter="16">
                             <a-col :xs="24" :sm="12">
-                                <a-form-item label="文档编号" required>
+                                <a-form-item label="文档编码" required>
                                     <a-input
                                         v-model:value="docForm.code"
-                                        placeholder="请输入文档编号（如 DIS-COURSE-001）"
+                                        placeholder="请输入文档编码（如 MINIAPP_DISCLAIMER）"
                                     />
                                 </a-form-item>
                             </a-col>
+
                             <a-col :xs="24" :sm="12">
                                 <a-form-item label="文档名称" required>
                                     <a-input
@@ -46,24 +46,60 @@
                                         v-model:value="docForm.sceneType"
                                         placeholder="请选择适用场景"
                                     >
-                                        <a-select-option value="COURSE">课程预约</a-select-option>
-                                        <a-select-option value="VENUE">场地预约</a-select-option>
-                                        <a-select-option value="MEMBER">会员注册</a-select-option>
-                                        <a-select-option value="PAYMENT">支付协议</a-select-option>
-                                        <a-select-option value="OTHER">其他</a-select-option>
+                                        <a-select-option
+                                            v-for="item in SCENE_TYPE_OPTIONS"
+                                            :key="item.value"
+                                            :value="item.value"
+                                        >
+                                            {{ item.label }}
+                                        </a-select-option>
                                     </a-select>
                                 </a-form-item>
                             </a-col>
+
                             <a-col :xs="24" :sm="12">
-                                <a-form-item label="确认方式" required>
+                                <a-form-item label="确认模式" required>
                                     <a-select
                                         v-model:value="docForm.confirmMode"
-                                        placeholder="请选择确认方式"
+                                        placeholder="请选择确认模式"
                                     >
-                                        <a-select-option value="CHECKBOX">勾选确认</a-select-option>
-                                        <a-select-option value="SCROLL">滚动确认</a-select-option>
-                                        <a-select-option value="BOTH">勾选+滚动</a-select-option>
+                                        <a-select-option
+                                            v-for="item in CONFIRM_MODE_OPTIONS"
+                                            :key="item.value"
+                                            :value="item.value"
+                                        >
+                                            {{ item.label }}
+                                        </a-select-option>
                                     </a-select>
+                                </a-form-item>
+                            </a-col>
+                        </a-row>
+
+                        <a-row :gutter="16">
+                            <a-col :xs="24" :sm="12">
+                                <a-form-item label="确认范围" required>
+                                    <a-select
+                                        v-model:value="docForm.confirmScope"
+                                        placeholder="请选择确认范围"
+                                    >
+                                        <a-select-option
+                                            v-for="item in CONFIRM_SCOPE_OPTIONS"
+                                            :key="item.value"
+                                            :value="item.value"
+                                        >
+                                            {{ item.label }}
+                                        </a-select-option>
+                                    </a-select>
+                                </a-form-item>
+                            </a-col>
+
+                            <a-col :xs="24" :sm="12">
+                                <a-form-item label="说明">
+                                    <a-input
+                                        :value="confirmScopeTip"
+                                        disabled
+                                        placeholder="确认范围说明"
+                                    />
                                 </a-form-item>
                             </a-col>
                         </a-row>
@@ -100,24 +136,25 @@
                                 placeholder="请输入版本标题"
                             />
                         </a-form-item>
-
                         <a-form-item label="正文内容" required>
                             <a-textarea
                                 v-model:value="versionForm.contentHtml"
                                 :rows="12"
-                                placeholder="请输入免责声明正文内容"
+                                placeholder="请输入协议正文内容"
                             />
                         </a-form-item>
 
+
                         <a-row :gutter="16">
                             <a-col :xs="24" :sm="12">
-                                <a-form-item label="确认按钮文字" required>
+                                <a-form-item label="确认文案" required>
                                     <a-input
                                         v-model:value="versionForm.confirmText"
-                                        placeholder="请输入确认按钮文字（如：我已阅读并同意）"
+                                        placeholder="请输入确认文案（如：我已阅读并同意）"
                                     />
                                 </a-form-item>
                             </a-col>
+
                             <a-col :xs="24" :sm="12">
                                 <a-form-item label="版本摘要">
                                     <a-input
@@ -142,22 +179,40 @@
                     <div class="summary-section">
                         <h3 class="summary-title">文档信息</h3>
                         <a-descriptions :column="2" bordered class="mb-4">
-                            <a-descriptions-item label="文档编号">{{ docForm.code }}</a-descriptions-item>
+                            <a-descriptions-item label="文档编码">{{ docForm.code }}</a-descriptions-item>
                             <a-descriptions-item label="文档名称">{{ docForm.name }}</a-descriptions-item>
-                            <a-descriptions-item label="适用场景">{{ getSceneTypeText(docForm.sceneType) }}</a-descriptions-item>
-                            <a-descriptions-item label="确认方式">{{ getConfirmModeText(docForm.confirmMode) }}</a-descriptions-item>
-                            <a-descriptions-item label="需要勾选确认">{{ docForm.requireCheckboxConfirm ? '是' : '否' }}</a-descriptions-item>
-                            <a-descriptions-item label="需要滚动到底">{{ docForm.requireScrollToEnd ? '是' : '否' }}</a-descriptions-item>
-                            <a-descriptions-item label="更新需重新确认">{{ docForm.forceReconfirmOnUpdate ? '是' : '否' }}</a-descriptions-item>
-                            <a-descriptions-item label="描述">{{ docForm.description || '-' }}</a-descriptions-item>
+                            <a-descriptions-item label="适用场景">
+                                {{ getOptionLabel(SCENE_TYPE_OPTIONS, docForm.sceneType) }}
+                            </a-descriptions-item>
+                            <a-descriptions-item label="确认模式">
+                                {{ getOptionLabel(CONFIRM_MODE_OPTIONS, docForm.confirmMode) }}
+                            </a-descriptions-item>
+                            <a-descriptions-item label="确认范围">
+                                {{ getOptionLabel(CONFIRM_SCOPE_OPTIONS, docForm.confirmScope) }}
+                            </a-descriptions-item>
+                            <a-descriptions-item label="需要勾选确认">
+                                {{ docForm.requireCheckboxConfirm ? '是' : '否' }}
+                            </a-descriptions-item>
+                            <a-descriptions-item label="需要滚动到底">
+                                {{ docForm.requireScrollToEnd ? '是' : '否' }}
+                            </a-descriptions-item>
+                            <a-descriptions-item label="更新需重新确认">
+                                {{ docForm.forceReconfirmOnUpdate ? '是' : '否' }}
+                            </a-descriptions-item>
+                            <a-descriptions-item label="描述">
+                                {{ docForm.description || '-' }}
+                            </a-descriptions-item>
                         </a-descriptions>
 
                         <h3 class="summary-title">版本信息</h3>
                         <a-descriptions :column="2" bordered>
                             <a-descriptions-item label="版本标题">{{ versionForm.title }}</a-descriptions-item>
-                            <a-descriptions-item label="确认按钮文字">{{ versionForm.confirmText }}</a-descriptions-item>
+                            <a-descriptions-item label="确认文案">{{ versionForm.confirmText }}</a-descriptions-item>
                             <a-descriptions-item label="版本摘要">{{ versionForm.summary || '-' }}</a-descriptions-item>
-                            <a-descriptions-item label="版本备注">{{ versionForm.versionRemark || '-' }}</a-descriptions-item>
+                            <a-descriptions-item label="版本备注">{{
+                                    versionForm.versionRemark || '-'
+                                }}
+                            </a-descriptions-item>
                         </a-descriptions>
 
                         <div class="content-preview mt-4">
@@ -196,7 +251,9 @@
 </template>
 
 <script setup lang="ts">
-import {onMounted, reactive, ref} from 'vue';
+import {computed, reactive, ref} from 'vue';
+// import RichTextEditor from '#/components/RichTextEditor/index.vue';
+import { isRichTextEmpty, normalizeRichTextHtml } from '#/utils/richText';
 import {useRouter} from 'vue-router';
 import {
     Button as AButton,
@@ -223,6 +280,13 @@ import {
     type CreatePublishBindDisclaimerReq,
 } from '#/api/disclaimer';
 
+import {
+    CONFIRM_MODE_OPTIONS,
+    CONFIRM_SCOPE_OPTIONS,
+    getOptionLabel,
+    SCENE_TYPE_OPTIONS,
+} from '../shared/constants';
+
 const router = useRouter();
 
 const loading = ref(false);
@@ -232,11 +296,12 @@ const currentStep = ref(0);
 const docForm = reactive({
     code: '',
     name: '',
-    sceneType: '',
-    confirmMode: 'CHECKBOX',
-    requireCheckboxConfirm: false,
+    sceneType: 'miniapp',
+    confirmMode: 'once',
+    confirmScope: 'global_user',
+    requireCheckboxConfirm: true,
     requireScrollToEnd: false,
-    forceReconfirmOnUpdate: false,
+    forceReconfirmOnUpdate: true,
     description: '',
 });
 
@@ -248,31 +313,20 @@ const versionForm = reactive({
     versionRemark: '',
 });
 
-function getSceneTypeText(sceneType?: string): string {
-    if (!sceneType) return '-';
-    const typeMap: Record<string, string> = {
-        COURSE: '课程预约',
-        VENUE: '场地预约',
-        MEMBER: '会员注册',
-        PAYMENT: '支付协议',
-        OTHER: '其他',
+const confirmScopeTip = computed(() => {
+    const map: Record<string, string> = {
+        global_user: '同一用户对当前版本全局确认一次即可',
+        target_once: '同一用户对同一目标确认一次即可',
+        target_version_once: '同一用户对同一目标的当前版本确认一次',
+        business_once: '每个业务实例都需单独确认一次',
+        always: '每次触发场景都需要确认',
     };
-    return typeMap[sceneType] || sceneType;
-}
-
-function getConfirmModeText(confirmMode?: string): string {
-    if (!confirmMode) return '-';
-    const modeMap: Record<string, string> = {
-        CHECKBOX: '勾选确认',
-        SCROLL: '滚动确认',
-        BOTH: '勾选+滚动',
-    };
-    return modeMap[confirmMode] || confirmMode;
-}
+    return map[docForm.confirmScope] || '';
+});
 
 function validateStep0(): boolean {
     if (!docForm.code.trim()) {
-        message.error('请输入文档编号');
+        message.error('请输入文档编码');
         return false;
     }
     if (!docForm.name.trim()) {
@@ -284,7 +338,11 @@ function validateStep0(): boolean {
         return false;
     }
     if (!docForm.confirmMode) {
-        message.error('请选择确认方式');
+        message.error('请选择确认模式');
+        return false;
+    }
+    if (!docForm.confirmScope) {
+        message.error('请选择确认范围');
         return false;
     }
     return true;
@@ -295,12 +353,12 @@ function validateStep1(): boolean {
         message.error('请输入版本标题');
         return false;
     }
-    if (!versionForm.contentHtml.trim()) {
+    if (isRichTextEmpty(versionForm.contentHtml)) {
         message.error('请输入正文内容');
         return false;
     }
     if (!versionForm.confirmText.trim()) {
-        message.error('请输入确认按钮文字');
+        message.error('请输入确认文案');
         return false;
     }
     return true;
@@ -328,28 +386,30 @@ async function handleSubmit() {
     try {
         const req: CreatePublishBindDisclaimerReq = {
             doc: {
-                code: docForm.code,
-                name: docForm.name,
+                code: docForm.code.trim(),
+                name: docForm.name.trim(),
                 sceneType: docForm.sceneType,
                 confirmMode: docForm.confirmMode,
+                confirmScope: docForm.confirmScope,
                 requireCheckboxConfirm: docForm.requireCheckboxConfirm,
                 requireScrollToEnd: docForm.requireScrollToEnd,
                 forceReconfirmOnUpdate: docForm.forceReconfirmOnUpdate,
-                description: docForm.description || null,
+                description: docForm.description.trim() || null,
             },
             version: {
-                title: versionForm.title,
-                contentHtml: versionForm.contentHtml,
-                confirmText: versionForm.confirmText,
-                summary: versionForm.summary || null,
-                versionRemark: versionForm.versionRemark || null,
+                title: versionForm.title.trim(),
+                contentHtml: normalizeRichTextHtml(versionForm.contentHtml),
+                confirmText: versionForm.confirmText.trim(),
+                summary: versionForm.summary.trim() || null,
+                versionRemark: versionForm.versionRemark.trim() || null,
             },
         };
 
         await createPublishBindDisclaimer(req);
-        message.success('免责声明创建并发布成功');
+        message.success('协议创建并发布成功');
         router.push({name: 'DisclaimerList'});
     } catch (e: any) {
+        console.error('创建协议失败:', e);
         message.error(e?.message || '创建失败');
     } finally {
         submitting.value = false;
@@ -359,8 +419,6 @@ async function handleSubmit() {
 function handleBack() {
     router.push({name: 'DisclaimerList'});
 }
-
-onMounted(() => {});
 </script>
 
 <style scoped>
@@ -380,7 +438,7 @@ onMounted(() => {});
 }
 
 .summary-section {
-    padding: 16px;
+    padding: 16px 0;
 }
 
 .summary-title {
@@ -394,6 +452,7 @@ onMounted(() => {});
     border: 1px solid var(--color-border);
     border-radius: 8px;
     padding: 12px;
+    background: var(--color-bg-container);
 }
 
 .content-preview h4 {

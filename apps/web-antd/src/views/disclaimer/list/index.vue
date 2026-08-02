@@ -3,14 +3,14 @@
         <a-card :bordered="false">
             <template #title>
                 <div class="page-title">
-                    <span>免责声明管理</span>
+                    <span>协议中心</span>
                 </div>
             </template>
 
             <template #extra>
                 <a-space>
                     <a-button @click="fetchDisclaimerList">刷新</a-button>
-                    <a-button type="primary" @click="handleCreate">创建免责声明</a-button>
+                    <a-button type="primary" @click="handleCreate">创建协议</a-button>
                 </a-space>
             </template>
 
@@ -30,16 +30,28 @@
                     <a-col :xs="24" :sm="12" :md="8" :lg="5">
                         <a-form-item label="适用场景">
                             <a-select v-model:value="queryForm.sceneType" allow-clear placeholder="全部">
-                                <a-select-option value="COURSE">课程预约</a-select-option>
-                                <a-select-option value="VENUE">场地预约</a-select-option>
-                                <a-select-option value="MEMBER">会员注册</a-select-option>
-                                <a-select-option value="PAYMENT">支付协议</a-select-option>
-                                <a-select-option value="OTHER">其他</a-select-option>
+                                <a-select-option
+                                    v-for="item in SCENE_TYPE_OPTIONS"
+                                    :key="item.value"
+                                    :value="item.value"
+                                >
+                                    {{ item.label }}
+                                </a-select-option>
                             </a-select>
                         </a-form-item>
                     </a-col>
 
-                    <a-col :xs="24" :sm="24" :md="24" :lg="13">
+                    <a-col :xs="24" :sm="12" :md="8" :lg="5">
+                        <a-form-item label="发布状态">
+                            <a-select v-model:value="queryForm.status" allow-clear placeholder="全部">
+                                <a-select-option value="draft">草稿</a-select-option>
+                                <a-select-option value="published">已发布</a-select-option>
+                                <a-select-option value="archived">已归档</a-select-option>
+                            </a-select>
+                        </a-form-item>
+                    </a-col>
+
+                    <a-col :xs="24" :sm="24" :md="24" :lg="8">
                         <a-form-item label=" ">
                             <a-space>
                                 <a-button type="primary" @click="handleSearch">查询</a-button>
@@ -56,26 +68,30 @@
                 :columns="columns"
                 :data-source="disclaimerList"
                 :pagination="pagination"
-                :scroll="{ x: 1200 }"
+                :scroll="{ x: 1450 }"
                 @change="handleTableChange"
             >
                 <template #bodyCell="{ column, record }">
                     <template v-if="column.key === 'docInfo'">
                         <div class="doc-cell">
                             <div class="doc-name">{{ record.name }}</div>
-                            <div class="doc-code">编号：{{ record.code }}</div>
+                            <div class="doc-code">编码：{{ record.code }}</div>
                             <div v-if="record.description" class="doc-desc">{{ record.description }}</div>
                         </div>
                     </template>
 
                     <template v-else-if="column.key === 'sceneType'">
                         <a-tag :color="getSceneTypeColor(record.sceneType)">
-                            {{ getSceneTypeText(record.sceneType) }}
+                            {{ getOptionLabel(SCENE_TYPE_OPTIONS, record.sceneType) }}
                         </a-tag>
                     </template>
 
                     <template v-else-if="column.key === 'confirmMode'">
-                        <span>{{ getConfirmModeText(record.confirmMode) }}</span>
+                        <span>{{ getOptionLabel(CONFIRM_MODE_OPTIONS, record.confirmMode) }}</span>
+                    </template>
+
+                    <template v-else-if="column.key === 'confirmScope'">
+                        <span>{{ getOptionLabel(CONFIRM_SCOPE_OPTIONS, record.confirmScope) }}</span>
                     </template>
 
                     <template v-else-if="column.key === 'settings'">
@@ -84,7 +100,11 @@
                             <div v-if="record.requireScrollToEnd" class="setting-tag">需要滚动到底</div>
                             <div v-if="record.forceReconfirmOnUpdate" class="setting-tag">更新需重新确认</div>
                             <div
-                                v-if="!record.requireCheckboxConfirm && !record.requireScrollToEnd && !record.forceReconfirmOnUpdate"
+                                v-if="
+                  !record.requireCheckboxConfirm &&
+                  !record.requireScrollToEnd &&
+                  !record.forceReconfirmOnUpdate
+                "
                                 class="setting-tag muted"
                             >
                                 无额外设置
@@ -93,8 +113,8 @@
                     </template>
 
                     <template v-else-if="column.key === 'status'">
-                        <a-tag :color="record.isPublished ? 'green' : 'orange'">
-                            {{ record.isPublished ? '已发布' : '未发布' }}
+                        <a-tag :color="getStatusColor(record)">
+                            {{ getStatusText(record) }}
                         </a-tag>
                     </template>
 
@@ -102,14 +122,13 @@
                         <span>{{ record.currentVersionTitle || '-' }}</span>
                     </template>
 
-                    <template v-else-if="column.key === 'createAt'">
-                        <span>{{ formatDateTime(record.createAt) }}</span>
+                    <template v-else-if="column.key === 'updateAt'">
+                        <span>{{ formatDateTime(record.updateAt || record.createAt) }}</span>
                     </template>
 
                     <template v-else-if="column.key === 'actions'">
                         <a-space>
                             <a-button type="link" size="small" @click="handleDetail(record)">详情</a-button>
-                            <a-button type="link" size="small" @click="handleEdit(record)">编辑</a-button>
                             <a-button type="link" size="small" danger @click="handleDelete(record)">删除</a-button>
                         </a-space>
                     </template>
@@ -144,12 +163,15 @@ import {
     type DisclaimerDocListItemVO,
 } from '#/api/disclaimer';
 
-type SceneType = 'COURSE' | 'VENUE' | 'MEMBER' | 'PAYMENT' | 'OTHER' | string;
-type ConfirmMode = 'CHECKBOX' | 'SCROLL' | 'BOTH' | string;
+import {
+    CONFIRM_MODE_OPTIONS,
+    CONFIRM_SCOPE_OPTIONS,
+    getOptionLabel,
+    getSceneTypeColor,
+    SCENE_TYPE_OPTIONS,
+} from '../shared/constants';
 
 interface DisclaimerListItem extends DisclaimerDocListItemVO {
-    sceneType: SceneType;
-    confirmMode: ConfirmMode;
 }
 
 const router = useRouter();
@@ -168,60 +190,39 @@ const pagination = reactive({
 
 const queryForm = reactive<{
     keyword: string;
-    sceneType?: SceneType;
+    sceneType?: string;
+    status?: string;
 }>({
     keyword: '',
     sceneType: undefined,
+    status: undefined,
 });
 
 const columns = [
-    {title: '文档信息', key: 'docInfo', width: 280},
-    {title: '适用场景', key: 'sceneType', width: 120},
-    {title: '确认方式', key: 'confirmMode', width: 120},
-    {title: '设置项', key: 'settings', width: 220},
-    {title: '状态', key: 'status', width: 100},
-    {title: '当前发布版本', key: 'currentVersion', width: 180},
-    {title: '创建时间', key: 'createAt', dataIndex: 'createAt', width: 180},
-    {title: '操作', key: 'actions', width: 170, fixed: 'right' as const},
+    {title: '文档信息', key: 'docInfo', width: 300},
+    {title: '适用场景', key: 'sceneType', width: 140},
+    {title: '确认模式', key: 'confirmMode', width: 120},
+    {title: '确认范围', key: 'confirmScope', width: 180},
+    {title: '设置项', key: 'settings', width: 240},
+    {title: '状态', key: 'status', width: 110},
+    {title: '当前发布版本', key: 'currentVersion', width: 220},
+    {title: '更新时间', key: 'updateAt', width: 180},
+    {title: '操作', key: 'actions', width: 140, fixed: 'right' as const},
 ];
-
-function getSceneTypeText(sceneType?: string): string {
-    if (!sceneType) return '-';
-    const typeMap: Record<string, string> = {
-        COURSE: '课程预约',
-        VENUE: '场地预约',
-        MEMBER: '会员注册',
-        PAYMENT: '支付协议',
-        OTHER: '其他',
-    };
-    return typeMap[sceneType] || sceneType;
-}
-
-function getSceneTypeColor(sceneType?: string): string {
-    if (!sceneType) return 'default';
-    const colorMap: Record<string, string> = {
-        COURSE: 'blue',
-        VENUE: 'green',
-        MEMBER: 'purple',
-        PAYMENT: 'orange',
-        OTHER: 'default',
-    };
-    return colorMap[sceneType] || 'default';
-}
-
-function getConfirmModeText(confirmMode?: string): string {
-    if (!confirmMode) return '-';
-    const modeMap: Record<string, string> = {
-        CHECKBOX: '勾选确认',
-        SCROLL: '滚动确认',
-        BOTH: '勾选+滚动',
-    };
-    return modeMap[confirmMode] || confirmMode;
-}
 
 function formatDateTime(value?: string | null): string {
     if (!value) return '-';
     return String(value).replace('T', ' ').replace('Z', '');
+}
+
+function getStatusText(record: DisclaimerListItem): string {
+    if (record.isPublished) return '已发布';
+    return '未发布';
+}
+
+function getStatusColor(record: DisclaimerListItem): string {
+    if (record.isPublished) return 'green';
+    return 'orange';
 }
 
 async function fetchDisclaimerList() {
@@ -232,14 +233,14 @@ async function fetchDisclaimerList() {
             pageSize: pagination.pageSize,
             keyword: queryForm.keyword || undefined,
             sceneType: queryForm.sceneType || undefined,
+            status: queryForm.status || undefined,
         });
 
-        // 对齐后端 PageResult
         disclaimerList.value = (data?.items || []) as DisclaimerListItem[];
         pagination.total = Number(data?.total || 0);
     } catch (e: any) {
-        console.error('查询免责声明列表失败:', e);
-        message.error(e?.message || '查询免责声明列表失败');
+        console.error('查询协议文档列表失败:', e);
+        message.error(e?.message || '查询协议文档列表失败');
     } finally {
         loading.value = false;
     }
@@ -253,6 +254,7 @@ function handleSearch() {
 function handleReset() {
     queryForm.keyword = '';
     queryForm.sceneType = undefined;
+    queryForm.status = undefined;
     pagination.current = 1;
     fetchDisclaimerList();
 }
@@ -267,10 +269,6 @@ function handleDetail(record: DisclaimerListItem) {
     router.push(`/disclaimer/detail/${record.id}`);
 }
 
-function handleEdit(record: DisclaimerListItem) {
-    router.push(`/disclaimer/edit/${record.id}`);
-}
-
 function handleCreate() {
     router.push('/disclaimer/create');
 }
@@ -278,7 +276,7 @@ function handleCreate() {
 function handleDelete(record: DisclaimerListItem) {
     Modal.confirm({
         title: '确认删除',
-        content: `确定要删除免责声明「${record.name}」吗？删除后不可恢复。`,
+        content: `确定要删除协议「${record.name}」吗？删除后不可恢复。`,
         okText: '确认删除',
         okType: 'danger',
         cancelText: '取消',
@@ -286,13 +284,14 @@ function handleDelete(record: DisclaimerListItem) {
             try {
                 await deleteDisclaimerDoc(record.id);
                 message.success('删除成功');
-                // 如果删的是当前页最后一条，回退一页
+
                 if (disclaimerList.value.length === 1 && pagination.current > 1) {
                     pagination.current -= 1;
                 }
+
                 await fetchDisclaimerList();
             } catch (e: any) {
-                console.error('删除免责声明失败:', e);
+                console.error('删除协议失败:', e);
                 message.error(e?.message || '删除失败');
             }
         },
@@ -328,6 +327,7 @@ onMounted(() => {
 .doc-name {
     font-size: 14px;
     font-weight: 500;
+    color: var(--color-text);
 }
 
 .doc-code {
@@ -338,7 +338,7 @@ onMounted(() => {
 .doc-desc {
     margin-top: 2px;
     font-size: 12px;
-    color: #999;
+    color: var(--color-text-secondary);
     line-height: 1.4;
 }
 
@@ -354,6 +354,7 @@ onMounted(() => {
     background: var(--color-bg-elevated);
     border-radius: 4px;
     color: var(--color-text-secondary);
+    border: 1px solid var(--color-border-secondary);
 }
 
 .setting-tag.muted {

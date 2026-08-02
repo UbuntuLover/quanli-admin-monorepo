@@ -5,10 +5,11 @@ const routes: RouteRecordRaw[] = [
     {
         name: 'DisclaimerManagement',
         path: '/disclaimer',
+        redirect: '/disclaimer/list',
         meta: {
             icon: 'lucide:file-text',
             order: 30,
-            title: '免责声明管理',
+            title: '协议中心',
         },
         children: [
             {
@@ -18,7 +19,7 @@ const routes: RouteRecordRaw[] = [
                 meta: {
                     icon: 'lucide:list',
                     keepAlive: true,
-                    title: '免责声明列表',
+                    title: '文档列表',
                 },
             },
             {
@@ -26,21 +27,22 @@ const routes: RouteRecordRaw[] = [
                 path: '/disclaimer/create',
                 component: () => import('#/views/disclaimer/create/index.vue'),
                 meta: {
-                    icon: 'lucide:plus',
-                    title: '创建免责声明',
+                    title: '创建协议',
+                    hideInMenu: true,
                 },
             },
             {
-                name: 'DisclaimerEdit',
-                path: '/disclaimer/edit',
-                component: () => import('#/views/disclaimer/edit/index.vue'),
+                name: 'DisclaimerDetail',
+                path: '/disclaimer/detail/:id',
+                component: () => import('#/views/disclaimer/detail/index.vue'),
                 meta: {
-                    icon: 'lucide:edit',
-                    title: '编辑免责声明',
+                    title: '协议详情',
+                    hideInMenu: true,
                 },
             },
         ],
     },
 ];
+
 
 export default routes;

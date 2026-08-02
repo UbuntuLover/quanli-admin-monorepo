@@ -3,6 +3,7 @@ import {requestClient} from '#/api/request';
 /* =========================
  * 基础分页结构（对齐 PageResult）
  * ========================= */
+
 export interface PageResult<T> {
     items: T[];
     total: number;
@@ -11,17 +12,47 @@ export interface PageResult<T> {
 }
 
 /* =========================
+ * 枚举类型
+ * ========================= */
+
+export type DisclaimerSceneType = 'miniapp' | 'provider' | 'booking' | 'sale' | string;
+
+export type DisclaimerConfirmMode = 'once' | 'always' | 'per_booking' | 'per_order' | string;
+
+export type DisclaimerConfirmScope =
+    | 'global_user'
+    | 'target_once'
+    | 'target_version_once'
+    | 'business_once'
+    | 'always'
+    | string;
+
+export type DisclaimerBindTargetType =
+    | 'global'
+    | 'service_provider'
+    | 'member_package_template'
+    | string;
+
+export type DisclaimerBusinessType =
+    | 'miniapp_use'
+    | 'provider_confirm'
+    | 'booking_use'
+    | 'sale_terms'
+    | string;
+
+/* =========================
  * 请求 DTO（对齐后端 dto.admin）
  * ========================= */
 
 export interface CreateDisclaimerDocReq {
     code: string;
     name: string;
-    sceneType: string;
+    sceneType: DisclaimerSceneType;
     forceReconfirmOnUpdate?: boolean;
     requireCheckboxConfirm?: boolean;
     requireScrollToEnd?: boolean;
-    confirmMode: string;
+    confirmMode: DisclaimerConfirmMode;
+    confirmScope: DisclaimerConfirmScope;
     description?: string | null;
 }
 
@@ -42,8 +73,18 @@ export interface PublishDisclaimerVersionReq {
 
 export interface BindDisclaimerReq {
     docId: number;
-    targetType: string;
+    targetType: DisclaimerBindTargetType;
     targetId: string;
+    businessType?: DisclaimerBusinessType | null;
+    priority?: number;
+    enabled?: boolean;
+}
+
+export interface UpdateDisclaimerBindReq {
+    id: number;
+    targetType?: DisclaimerBindTargetType;
+    targetId?: string;
+    businessType?: DisclaimerBusinessType | null;
     priority?: number;
     enabled?: boolean;
 }
@@ -52,17 +93,19 @@ export interface QueryDisclaimerDocReq {
     page: number;
     pageSize: number;
     keyword?: string;
-    sceneType?: string;
+    sceneType?: DisclaimerSceneType;
+    status?: string;
 }
 
 export interface UpdateDisclaimerDocReq {
     id: number;
     name?: string;
-    sceneType?: string;
+    sceneType?: DisclaimerSceneType;
     forceReconfirmOnUpdate?: boolean;
     requireCheckboxConfirm?: boolean;
     requireScrollToEnd?: boolean;
-    confirmMode?: string;
+    confirmMode?: DisclaimerConfirmMode;
+    confirmScope?: DisclaimerConfirmScope;
     description?: string | null;
 }
 
@@ -72,7 +115,6 @@ export interface SetPublishStatusReq {
     published: boolean;
 }
 
-// 后端有 typealias SetPublishedReq = SetPublishStatusReq
 export type SetPublishedReq = SetPublishStatusReq;
 
 /* =========================
@@ -84,7 +126,7 @@ export interface DisclaimerVersionVO {
     docId: number;
     title: string;
     contentHtml: string;
-    contentJson: string;
+    contentJson?: string | null;
     summary?: string | null;
     confirmText?: string | null;
     versionRemark?: string | null;
@@ -93,12 +135,25 @@ export interface DisclaimerVersionVO {
     createdAt?: string | null;
 }
 
+export interface DisclaimerBindingVO {
+    id: number;
+    docId: number;
+    targetType: DisclaimerBindTargetType;
+    targetId: string;
+    businessType?: DisclaimerBusinessType | null;
+    enabled: boolean;
+    priority: number;
+    createdAt?: string | null;
+    updatedAt?: string | null;
+}
+
 export interface DisclaimerDocListItemVO {
     id: number;
     code: string;
     name: string;
-    sceneType: string;
-    confirmMode: string;
+    sceneType: DisclaimerSceneType;
+    confirmMode: DisclaimerConfirmMode;
+    confirmScope: DisclaimerConfirmScope;
     requireCheckboxConfirm?: boolean | null;
     requireScrollToEnd?: boolean | null;
     forceReconfirmOnUpdate?: boolean | null;
@@ -106,16 +161,17 @@ export interface DisclaimerDocListItemVO {
     isPublished?: boolean | null;
     currentVersionId?: number | null;
     currentVersionTitle?: string | null;
-    createAt?: string | null; // 后端字段是 createAt（非 createdAt）
-    updateAt?: string | null; // 后端字段是 updateAt（非 updatedAt）
+    createAt?: string | null;
+    updateAt?: string | null;
 }
 
 export interface DisclaimerDocDetailVO {
     id: number;
     code: string;
     name: string;
-    sceneType: string;
-    confirmMode: string;
+    sceneType: DisclaimerSceneType;
+    confirmMode: DisclaimerConfirmMode;
+    confirmScope: DisclaimerConfirmScope;
     requireCheckboxConfirm?: boolean | null;
     requireScrollToEnd?: boolean | null;
     forceReconfirmOnUpdate?: boolean | null;
@@ -124,6 +180,7 @@ export interface DisclaimerDocDetailVO {
     currentVersionId?: number | null;
     currentVersion?: DisclaimerVersionVO | null;
     allVersions: Array<DisclaimerVersionVO | null>;
+    bindings?: DisclaimerBindingVO[];
     createdAt?: string | null;
     updatedAt?: string | null;
 }
@@ -147,59 +204,63 @@ export async function publishDisclaimerVersion(data: PublishDisclaimerVersionReq
     return requestClient.post('/admin/disclaimer/version/publish', data);
 }
 
-/** 绑定免责声明 -> bindId */
+/** 新增绑定 -> bindId */
 export async function bindDisclaimerDoc(data: BindDisclaimerReq): Promise<number> {
     return requestClient.post('/admin/disclaimer/bind', data);
 }
 
+/** 更新绑定 -> "ok" */
+export async function updateDisclaimerBind(data: UpdateDisclaimerBindReq): Promise<string> {
+    return requestClient.put('/admin/disclaimer/bind/update', data);
+}
+
+/** 删除绑定 -> "ok" */
+export async function deleteDisclaimerBind(id: number): Promise<string> {
+    return requestClient.delete(`/admin/disclaimer/bind/${id}`);
+}
+
 /* =========================
- * API：文档管理（新增）
+ * API：文档管理
  * ========================= */
 
-/** 分页查询免责声明文档列表 */
 export async function pageDisclaimerDocs(
     params: QueryDisclaimerDocReq,
 ): Promise<PageResult<DisclaimerDocListItemVO>> {
     return requestClient.get('/admin/disclaimer/doc/page', {params});
 }
 
-/** 获取免责声明文档详情 */
 export async function getDisclaimerDocDetail(id: number): Promise<DisclaimerDocDetailVO> {
     return requestClient.get(`/admin/disclaimer/doc/${id}`);
 }
 
-/** 更新免责声明文档 -> "ok" */
 export async function updateDisclaimerDoc(data: UpdateDisclaimerDocReq): Promise<string> {
     return requestClient.put('/admin/disclaimer/doc/update', data);
 }
 
-/** 删除免责声明文档 -> "ok" */
 export async function deleteDisclaimerDoc(id: number): Promise<string> {
     return requestClient.delete(`/admin/disclaimer/doc/${id}`);
 }
 
 /* =========================
- * API：版本管理（新增）
+ * API：版本管理
  * ========================= */
 
-/** 查询文档的所有版本列表 */
 export async function listDisclaimerVersions(docId: number): Promise<DisclaimerVersionVO[]> {
     return requestClient.get(`/admin/disclaimer/version/list/${docId}`);
 }
 
-/** 设置/取消发布状态 -> "ok" */
 export async function setDisclaimerPublished(data: SetPublishStatusReq): Promise<string> {
     return requestClient.post('/admin/disclaimer/version/set-published', data);
 }
 
 /* =========================
- * 快捷编排流程（保留并增强）
+ * 快捷编排流程
  * ========================= */
 
 export interface CreatePublishBindDisclaimerReq {
     doc: CreateDisclaimerDocReq;
     version: Omit<CreateDisclaimerVersionReq, 'docId'>;
-    bind?: Omit<BindDisclaimerReq, 'docId'>; // 允许仅创建+发布，不绑定
+    bind?: Omit<BindDisclaimerReq, 'docId'>;
 }
 
 export interface CreatePublishBindDisclaimerResult {
@@ -209,13 +270,6 @@ export interface CreatePublishBindDisclaimerResult {
     publishResult: string;
 }
 
-/**
- * 一体化流程：
- * 1) 创建文档
- * 2) 创建版本
- * 3) 发布版本
- * 4) 可选绑定
- */
 export async function createPublishBindDisclaimer(
     payload: CreatePublishBindDisclaimerReq,
 ): Promise<CreatePublishBindDisclaimerResult> {
