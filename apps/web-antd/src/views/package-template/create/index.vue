@@ -83,7 +83,7 @@ const baseForm = reactive({
     mainImage: null as MediaItem | null,
     detailImages: [] as MediaItem[],
 
-    deliveryMode: 'MANUAL_ACTIVATE' as 'DIRECT' | 'MANUAL_ACTIVATE',
+    deliveryMode: 'DIRECT' as 'DIRECT' | 'MANUAL_ACTIVATE',
     isNew: 0,
     isHot: 0,
 
