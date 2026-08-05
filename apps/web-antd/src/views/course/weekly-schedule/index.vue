@@ -267,6 +267,13 @@
                                                 <a-menu-item key="reschedule" @click="handleRescheduleBooking(item)">
                                                     <span>调整预约</span>
                                                 </a-menu-item>
+                                                <a-menu-item
+                                                    v-if="item.status !== 3 && item.status !== 4 && item.status !== 5 && item.status !== 6"
+                                                    key="checkin"
+                                                    @click="handleCheckInBooking(item)"
+                                                >
+                                                    <span style="color: var(--ant-color-success);">签到</span>
+                                                </a-menu-item>
                                                 <a-menu-divider/>
                                                 <a-menu-item key="cancel" @click="handleCancelBooking(item)">
                                                     <span style="color: var(--ant-color-error);">取消预约</span>
@@ -659,6 +666,71 @@
             </div>
         </a-modal>
 
+        <!-- 签到弹窗 -->
+        <a-modal
+            v-model:open="checkInModalOpen"
+            title="管理员代签到"
+            width="480px"
+            :confirm-loading="checkInSubmitting"
+            ok-text="确认签到"
+            cancel-text="取消"
+            destroy-on-close
+            @ok="confirmCheckIn"
+        >
+            <div v-if="checkInBooking" class="checkin-modal-content">
+                <a-descriptions bordered :column="1" size="small" style="margin-bottom: 16px;">
+                    <a-descriptions-item label="会员">
+                        {{ checkInBooking.memberName || '-' }}
+                    </a-descriptions-item>
+                    <a-descriptions-item label="预约号">
+                        {{ checkInBooking.bookingNo || '-' }}
+                    </a-descriptions-item>
+                    <a-descriptions-item label="课程">
+                        {{ checkInBooking.packageName || '-' }}
+                    </a-descriptions-item>
+                    <a-descriptions-item label="预约时间">
+                        {{ checkInBooking.startTime || '-' }} - {{ checkInBooking.endTime || '-' }}
+                    </a-descriptions-item>
+                </a-descriptions>
+
+                <a-form layout="vertical">
+                    <a-form-item label="签到时间">
+                        <a-input
+                            :value="checkInForm.checkInTime"
+                            placeholder="留空则使用服务器当前时间"
+                            allow-clear
+                            @update:value="(val: string) => checkInForm.checkInTime = val || undefined"
+                        >
+                            <template #addonBefore>
+                                <span>yyyy-MM-ddTHH:mm:ss</span>
+                            </template>
+                        </a-input>
+                        <div style="margin-top: 4px; font-size: 12px; color: var(--ant-text-color-secondary);">
+                            默认为当前时间，可手动修改为 yyyy-MM-ddTHH:mm:ss 格式
+                        </div>
+                    </a-form-item>
+
+                    <a-form-item>
+                        <a-checkbox v-model:checked="checkInForm.force">
+                            强制签到（超过普通签到窗口时需勾选）
+                        </a-checkbox>
+                    </a-form-item>
+
+                    <a-form-item
+                        v-if="checkInForm.force"
+                        label="签到原因"
+                        :required="true"
+                    >
+                        <a-textarea
+                            v-model:value="checkInForm.reason"
+                            :rows="3"
+                            placeholder="强制签到必须填写原因"
+                        />
+                    </a-form-item>
+                </a-form>
+            </div>
+        </a-modal>
+
         <!-- 调整工作时间弹窗 -->
         <a-modal
             v-model:open="adjustWorkTimeModalOpen"
@@ -921,7 +993,7 @@ import {
 
 import { getAdminPackagesByMemberIdApi, type AdminMemberPackageListDTO } from '#/api/member-packages/member-packages';
 
-import { createAdminBookingApi, cancelAdminBookingApi, updateAdminBookingApi, type AdminCreateBookingDTO, type AdminUpdateBookingDTO } from '#/api/booking/bookings';
+import { createAdminBookingApi, cancelAdminBookingApi, updateAdminBookingApi, adminCheckInBookingApi, type AdminCreateBookingDTO, type AdminUpdateBookingDTO } from '#/api/booking/bookings';
 
 import {normalizePageResult} from "#/api/_shared/page";
 
@@ -1056,6 +1128,17 @@ const rescheduleModalOpen = ref(false);
 const rescheduleSubmitLoading = ref(false);
 const rescheduleSlotsLoading = ref(false);
 const reschedulingBooking = ref<any>(null);
+
+// 签到弹窗
+const checkInModalOpen = ref(false);
+const checkInSubmitting = ref(false);
+const checkInBooking = ref<any>(null);
+const checkInForm = reactive({
+    checkInTime: undefined as string | undefined, // yyyy-MM-ddTHH:mm:ss
+    force: false,
+    reason: '' as string,
+});
+
 const rescheduleForm = reactive({
     targetCoachId: undefined as string | undefined,
     targetDate: undefined as string | undefined,
@@ -1825,6 +1908,75 @@ async function handleCancelBooking(booking: any) {
             }
         },
     });
+}
+
+/**
+ * 打开签到弹窗
+ * 默认签到时间为当前时间，管理员可手动调整
+ */
+function handleCheckInBooking(booking: any) {
+    const bookingId = booking?.bookingId ?? booking?.id ?? booking?.bookingNo;
+    if (!bookingId) {
+        message.warning('无法识别该预约，无法签到');
+        return;
+    }
+
+    checkInBooking.value = booking;
+    // 默认签到时间为当前时间（yyyy-MM-ddTHH:mm:ss 格式，后端 LocalDateTime 友好）
+    checkInForm.checkInTime = dayjs().format('YYYY-MM-DDTHH:mm:ss');
+    checkInForm.force = false;
+    checkInForm.reason = '';
+    checkInSubmitting.value = false;
+    checkInModalOpen.value = true;
+}
+
+/**
+ * 确认签到
+ */
+async function confirmCheckIn() {
+    const booking = checkInBooking.value;
+    if (!booking) {
+        message.warning('未选择预约');
+        return;
+    }
+
+    const bookingId = booking?.bookingId ?? booking?.id ?? booking?.bookingNo;
+    if (!bookingId) {
+        message.warning('无法识别该预约，无法签到');
+        return;
+    }
+
+    // 强制签到时必须填写原因
+    if (checkInForm.force && !checkInForm.reason.trim()) {
+        message.warning('强制签到时必须填写原因');
+        return;
+    }
+
+    checkInSubmitting.value = true;
+    try {
+        const result = await adminCheckInBookingApi(String(bookingId), {
+            checkInTime: checkInForm.checkInTime || undefined,
+            force: checkInForm.force,
+            reason: checkInForm.reason.trim() || undefined,
+        });
+
+        message.success(
+            `签到成功${result.memberName ? `：${result.memberName}` : ''}` +
+            (result.checkInTime ? `（签到时间：${result.checkInTime}）` : ''),
+        );
+
+        checkInModalOpen.value = false;
+
+        // 刷新当前教练 + 当天的排课数据
+        if (selectedCoach.value && selectedDay.value) {
+            await handleOpenDayDetail(selectedCoach.value, selectedDay.value);
+        }
+    } catch (e: any) {
+        console.error('[check-in] error:', e);
+        message.error(e?.message || '签到失败');
+    } finally {
+        checkInSubmitting.value = false;
+    }
 }
 
 /**

@@ -236,6 +236,64 @@ export interface AdminUpdateBookingDTO {
     operatorName?: string | null;
 }
 
+/** 管理员代签到请求 */
+export interface AdminCheckInBookingRequest {
+    /**
+     * 管理员指定签到时间。
+     * 不传则使用服务器当前时间。
+     *
+     * 后端 LocalDateTime 默认更容易接收：
+     * yyyy-MM-ddTHH:mm:ss
+     *
+     * 如果后端加了 @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")，
+     * 也可以传 yyyy-MM-dd HH:mm:ss
+     */
+    checkInTime?: string | null;
+
+    /**
+     * 是否强制签到。
+     * 超过普通签到窗口时需要 force=true。
+     */
+    force?: boolean;
+
+    /**
+     * 签到原因。
+     * force=true 时后端要求必填。
+     */
+    reason?: string | null;
+}
+
+
+/** 管理员代签到预约响应 */
+export interface AdminCheckInBookingResponse {
+    bookingId: string;
+    bookingNo?: string | null;
+
+    /**
+     * 后端当前是 String：
+     * status = booking.status?.toString() ?: ""
+     */
+    status?: string | number | null;
+    statusText?: string | null;
+
+    memberId?: string | null;
+    memberName?: string | null;
+
+    coachId?: string | null;
+    coachName?: string | null;
+
+    venueId?: string | null;
+
+    bookingDate?: string | null;
+    startTime?: string | null;
+    checkInTime?: string | null;
+
+    operatorId?: string | null;
+    operatorName?: string | null;
+
+    trainingRecordId?: string | null;
+}
+
 /** 管理员取消预约 */
 export interface AdminCancelBookingDTO {
     bookingId?: string | null;
@@ -403,6 +461,37 @@ function normalizeBookingListItem(raw: any): AdminBookingListItemVO {
     };
 }
 
+/** 管理员代签到响应标准化 */
+function normalizeAdminCheckInBookingResponse(raw: any): AdminCheckInBookingResponse {
+    return {
+        bookingId: String(raw?.bookingId ?? raw?.id ?? ''),
+        bookingNo: raw?.bookingNo ?? null,
+
+        status: raw?.status ?? null,
+        statusText: raw?.statusText ?? null,
+
+        memberId: raw?.memberId != null ? String(raw.memberId) : null,
+        memberName: raw?.memberName ?? null,
+
+        coachId: raw?.coachId != null ? String(raw.coachId) : null,
+        coachName: raw?.coachName ?? null,
+
+        venueId: raw?.venueId != null ? String(raw.venueId) : null,
+
+        bookingDate: raw?.bookingDate ?? null,
+        startTime: raw?.startTime ?? null,
+        checkInTime: raw?.checkInTime ?? raw?.checkinTime ?? null,
+
+        operatorId: raw?.operatorId != null ? String(raw.operatorId) : null,
+        operatorName: raw?.operatorName ?? null,
+
+        trainingRecordId:
+            raw?.trainingRecordId != null ? String(raw.trainingRecordId) : null,
+    };
+}
+
+
+
 /** 分页查询预约列表（原始） */
 export function pageAdminBookingsApi(data: AdminBookingQueryDTO) {
     const payload = {
@@ -489,7 +578,9 @@ export async function adminHandleNoShowApi(data: NoShowHandleDTO): Promise<NoSho
 }
 
 export async function adminGetNoShowStatisticsApi() {
-    return await requestClient.get<NoShowStatisticsVO>(`${ADMIN_BOOKINGS_BASE}/getNoShowStatistics`);
+    return await requestClient.get<NoShowStatisticsVO>(
+        `${ADMIN_BOOKINGS_BASE}/no-show/statistics`,
+    );
 }
 
 /** 管理员修改预约，新版接口 */
@@ -512,4 +603,25 @@ export async function updateAdminBookingApi(
 
     return normalizeBookingDetail(res);
 }
+
+
+/** 管理员代签到预约 */
+export async function adminCheckInBookingApi(
+    bookingId: string,
+    data: AdminCheckInBookingRequest = {},
+): Promise<AdminCheckInBookingResponse> {
+    const payload = {
+        checkInTime: data.checkInTime ?? undefined,
+        force: data.force ?? false,
+        reason: data.reason ?? undefined,
+    };
+
+    const res = await requestClient.post<any>(
+        `${ADMIN_BOOKINGS_BASE}/${bookingId}/check-in`,
+        payload,
+    );
+
+    return normalizeAdminCheckInBookingResponse(res);
+}
+
 
