@@ -124,6 +124,19 @@ function yuanToCent(yuan: number): number {
     return Math.round(yuan * 100);
 }
 
+async function onCategoryPopupVisibleChange(open: boolean) {
+    if (!open) {
+        return;
+    }
+    await loadCategories(true);
+}
+
+function reloadCurrentPageAfterSuccess() {
+    setTimeout(() => {
+        window.location.reload();
+    }, 600);
+}
+
 function parseStringArray(text: string): string[] | undefined {
     const arr = text.split(',').map((s) => s.trim()).filter(Boolean);
     return arr.length ? arr : undefined;
@@ -242,19 +255,40 @@ async function loadChildTemplates() {
     }
 }
 
-async function loadCategories() {
+async function loadCategories(force = false) {
+    if (categoryLoading.value) return;
+
+    /**
+     * 非强制刷新时，如果已经有分类数据，可以不重复加载。
+     * 打开分类选择器时传 force=true，确保拿到最新分类。
+     */
+    if (!force && categoryCascaderOptions.value.length > 0) {
+        return;
+    }
+
     try {
         categoryLoading.value = true;
+
         const list = await getCategoryTreeApi();
-        console.log('Category tree data:', JSON.stringify(list, null, 2));
+
         categoryCascaderOptions.value = buildCascaderOptions(list || []);
-        console.log('Cascader options:', JSON.stringify(categoryCascaderOptions.value, null, 2));
+
+        /**
+         * 如果当前已经选择了分类，重新加载分类树后同步刷新展示路径。
+         */
+        if (categoryValue.value && categoryValue.value.length > 0) {
+            selectedCategoryLabel.value = findCategoryPath(
+                categoryValue.value,
+                categoryCascaderOptions.value,
+            );
+        }
     } catch (e: any) {
         message.error(e?.message || '加载分类失败');
     } finally {
         categoryLoading.value = false;
     }
 }
+
 
 /**
  * 构建级联选择器选项（只显示到第三级）
@@ -380,6 +414,7 @@ async function submitSingle() {
 
     const res = await createSinglePackageProductApi(payload);
     message.success(`单卡创建成功：模板ID ${res.templateId}`);
+    reloadCurrentPageAfterSuccess();
 }
 
 async function submitCombo() {
@@ -443,6 +478,7 @@ async function submitCombo() {
 
     const res = await createComboPackageProductApi(payload);
     message.success(`组合卡创建成功：模板ID ${res.templateId}`);
+    reloadCurrentPageAfterSuccess();
 }
 
 async function handleSubmit() {
@@ -699,6 +735,7 @@ onMounted(() => {
                                     :field-names="{ label: 'label', value: 'value', children: 'children' }"
                                     :not-found-content="'未找到匹配的分类'"
                                     @change="onCategoryChange"
+                                    @popup-visible-change="onCategoryPopupVisibleChange"
                                 />
                                 <div v-if="selectedCategoryLabel" class="category-selected-label">
                                     已选：{{ selectedCategoryLabel }}
